@@ -81,6 +81,12 @@ func runFeatureScaffold(name, mode, table string) {
 }
 
 // runCreate generates a feature and registers its module in fx.go.
+// Flow:
+// 1. Calculate next migration sequence
+// 2. Generate feature files
+// 3. Insert the module registration block into fx.go
+// 4. Format the code
+// 5. Print success message
 func runCreate(data scaffold.FeatureData, importPath, moduleLine string) {
 	featureDir := filepath.Join(featuresDir, data.Name)
 
@@ -100,7 +106,7 @@ func runCreate(data scaffold.FeatureData, importPath, moduleLine string) {
 		ModuleLine: moduleLine,
 	}
 
-	if err := scaffold.Generate(cfg); err != nil {
+	if err := scaffold.GenerateFeature(cfg); err != nil {
 		console.Fatalf("generate feature %q: %v", data.Name, err)
 	}
 
@@ -111,6 +117,11 @@ func runCreate(data scaffold.FeatureData, importPath, moduleLine string) {
 }
 
 // runRemove deletes a feature's files and unregisters its module from fx.go.
+// Flow:
+// 1. Remove feature files
+// 2. Remove the module registration block from fx.go
+// 3. Format the code
+// 4. Print success message
 func runRemove(data scaffold.FeatureData, importPath, moduleLine string) {
 	cfg := scaffold.RemoveOptions{
 		Dirs: []string{filepath.Join(featuresDir, data.Name)},
@@ -141,6 +152,5 @@ func runRemove(data scaffold.FeatureData, importPath, moduleLine string) {
 	console.Infof("1. make migrate-down            — rolls back the last migration, dropping the %q table and its permissions from your database", data.Table)
 	console.Infof("2. rm %s   — deletes the now-orphaned migration files", strings.Join(migrationFiles, " "))
 	console.Infof("3. make sqlc                     — regenerates internal/database/primary/sqlc so %q is removed from models.go", data.Model)
-
 	console.Successf("Feature %q removed", data.Name)
 }

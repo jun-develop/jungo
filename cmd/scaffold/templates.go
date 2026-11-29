@@ -3,19 +3,15 @@ package main
 import (
 	"fmt"
 	"path/filepath"
-	"regexp"
-	"slices"
-	"strings"
 
 	"github.com/jun-develop/junkit/scaffold"
-	"github.com/jun-develop/junkit/stringx"
 )
 
 // featureFiles returns the list of files to generate for a new feature.
 func featureFiles(data scaffold.FeatureData, migrationSeq string) []scaffold.File {
 	dir := filepath.Join(featuresDir, data.Name)
 	file := func(path, tmpl string) scaffold.File {
-		return scaffold.File{Path: path, Template: fill(tmpl, data)}
+		return scaffold.File{Path: path, Template: tmpl}
 	}
 
 	return []scaffold.File{
@@ -36,77 +32,8 @@ func featureFiles(data scaffold.FeatureData, migrationSeq string) []scaffold.Fil
 	}
 }
 
-// fill replaces the placeholders text/template cannot compute: name forms it has no function for,
-// and @@, which stands for a backtick (struct tags) because the templates are raw strings.
-//
-//	PASCAL_PLURAL  "order_items" -> "OrderItems" (identifiers: OrderItemsRead, ListOrderItems)
-//	TABLE_UPPER    "order_items" -> "ORDER_ITEMS"
-//	NAME_WORDS     "order_item"  -> "Order item" (messages)
-//	PLURAL_WORDS   "order_items" -> "order items"; PLURAL_TITLE -> "Order items"
-//
-// It also resolves {{.Pascal}} and {{.Name}} itself (text/template would render them the same), so
-// a test file's overview table can be aligned for the real names; see alignOverview.
-func fill(tmpl string, data scaffold.FeatureData) string {
-	pluralWords := strings.ReplaceAll(data.Plural, "_", " ")
-	nameWords := strings.ReplaceAll(data.Name, "_", " ")
-
-	return alignOverview(strings.NewReplacer(
-		"PASCAL_PLURAL", stringx.ToPascal(data.Plural),
-		"TABLE_UPPER", strings.ToUpper(data.Table),
-		"NAME_WORDS", stringx.UpperFirst(nameWords),
-		"PLURAL_WORDS", pluralWords,
-		"PLURAL_TITLE", stringx.UpperFirst(pluralWords),
-		"{{.Pascal}}", data.Pascal,
-		"{{.Name}}", data.Name,
-		"@@", "`",
-	).Replace(tmpl))
-}
-
-var (
-	overviewHeader = regexp.MustCompile(`^//\s+#\s{2,}Test Case\s`)
-	overviewRow    = regexp.MustCompile(`^//\s+\d+\s{2,}\S`)
-	columnGap      = regexp.MustCompile(`\s{2,}`)
-)
-
-// alignOverview pads the columns of a test file's Test Case Overview (TESTING.md) so they line up
-// whatever the length of the feature's name. Text without such a table is returned unchanged.
-func alignOverview(text string) string {
-	lines := strings.Split(text, "\n")
-	start := slices.IndexFunc(lines, overviewHeader.MatchString)
-	if start < 0 {
-		return text
-	}
-
-	end := start + 1
-	for end < len(lines) && overviewRow.MatchString(lines[end]) {
-		end++
-	}
-
-	rows := make([][]string, 0, end-start)
-	widths := make([]int, 3)
-	for _, line := range lines[start:end] {
-		cols := columnGap.Split(strings.TrimSpace(strings.TrimPrefix(line, "//")), 4)
-		if len(cols) != 4 {
-			return text
-		}
-
-		for i := range widths {
-			widths[i] = max(widths[i], len(cols[i]))
-		}
-
-		rows = append(rows, cols)
-	}
-
-	for i, cols := range rows {
-		lines[start+i] = fmt.Sprintf("// %-*s  %-*s  %-*s  %s",
-			widths[0], cols[0], widths[1], cols[1], widths[2], cols[2], cols[3])
-	}
-
-	return strings.Join(lines, "\n")
-}
-
 const migrationUpTmpl = `-- =============================================================================
--- TABLE_UPPER TABLE
+-- {{.TableUpper}} TABLE
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS {{.Table}} (
@@ -169,7 +96,7 @@ RETURNING *;
 -- name: Get{{.Pascal}}ByUUID :one
 SELECT * FROM {{.Table}} WHERE uuid = $1 AND deleted_at IS NULL;
 
--- name: ListPASCAL_PLURALNewest :many
+-- name: List{{.PascalPlural}}Newest :many
 -- Newest first. One query per direction, so both page through idx_{{.Table}}_active_created_at. No
 -- count(*) OVER(): it makes Postgres read and sort every matching row to return one page.
 SELECT * FROM {{.Table}}
@@ -178,14 +105,14 @@ WHERE deleted_at IS NULL
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 
--- name: ListPASCAL_PLURALOldest :many
+-- name: List{{.PascalPlural}}Oldest :many
 SELECT * FROM {{.Table}}
 WHERE deleted_at IS NULL
   AND (sqlc.arg(search)::text = '' OR name ILIKE '%' || sqlc.arg(search) || '%')
 ORDER BY created_at, id
 LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 
--- name: CountPASCAL_PLURAL :one
+-- name: Count{{.PascalPlural}} :one
 SELECT count(*) FROM {{.Table}}
 WHERE deleted_at IS NULL
   AND (sqlc.arg(search)::text = '' OR name ILIKE '%' || sqlc.arg(search) || '%');
@@ -264,7 +191,7 @@ type Update{{.Pascal}}Input struct {
 	Status *int16
 }
 
-// {{.Pascal}}ListFilter holds parameters for filtering and paginating PLURAL_WORDS.
+// {{.Pascal}}ListFilter holds parameters for filtering and paginating {{.PluralWords}}.
 type {{.Pascal}}ListFilter struct {
 	Search    string
 	Limit     int32
@@ -272,7 +199,7 @@ type {{.Pascal}}ListFilter struct {
 	SortOrder string
 }
 
-// {{.Pascal}}Repository defines database operations for PLURAL_WORDS.
+// {{.Pascal}}Repository defines database operations for {{.PluralWords}}.
 type {{.Pascal}}Repository interface {
 	WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error
 	Create(ctx context.Context, input Create{{.Pascal}}Input) (*{{.Pascal}}, error)
@@ -282,11 +209,11 @@ type {{.Pascal}}Repository interface {
 	Delete(ctx context.Context, uid uuid.UUID) error
 }
 
-// {{.Pascal}}Service defines business logic for PLURAL_WORDS.
+// {{.Pascal}}Service defines business logic for {{.PluralWords}}.
 type {{.Pascal}}Service interface {
 	Create{{.Pascal}}(ctx context.Context, input Create{{.Pascal}}Input) (*{{.Pascal}}, error)
 	Get{{.Pascal}}(ctx context.Context, uid uuid.UUID) (*{{.Pascal}}, error)
-	ListPASCAL_PLURAL(ctx context.Context, filter {{.Pascal}}ListFilter) ([]*{{.Pascal}}, int64, error)
+	List{{.PascalPlural}}(ctx context.Context, filter {{.Pascal}}ListFilter) ([]*{{.Pascal}}, int64, error)
 	Update{{.Pascal}}(ctx context.Context, uid uuid.UUID, input Update{{.Pascal}}Input) (*{{.Pascal}}, error)
 	Delete{{.Pascal}}(ctx context.Context, uid uuid.UUID) error
 }
@@ -297,15 +224,15 @@ const domainPermissionTmpl = `package domain
 // Permission codes ("resource:action") the {{.Name}} feature checks; each must also be a row in the
 // permissions table (this feature's migration inserts them).
 const (
-	PASCAL_PLURALRead   = "{{.Plural}}:read"
-	PASCAL_PLURALCreate = "{{.Plural}}:create"
-	PASCAL_PLURALUpdate = "{{.Plural}}:update"
-	PASCAL_PLURALDelete = "{{.Plural}}:delete"
+	{{.PascalPlural}}Read   = "{{.Plural}}:read"
+	{{.PascalPlural}}Create = "{{.Plural}}:create"
+	{{.PascalPlural}}Update = "{{.Plural}}:update"
+	{{.PascalPlural}}Delete = "{{.Plural}}:delete"
 )
 
 // Permissions lists the {{.Name}} feature's permission codes; the module provides them to the
 // "permissions" Fx group.
-var Permissions = []string{PASCAL_PLURALRead, PASCAL_PLURALCreate, PASCAL_PLURALUpdate, PASCAL_PLURALDelete}
+var Permissions = []string{ {{.PascalPlural}}Read, {{.PascalPlural}}Create, {{.PascalPlural}}Update, {{.PascalPlural}}Delete}
 `
 
 const domainErrorsTmpl = `package domain
@@ -348,7 +275,7 @@ func (r *{{.Pascal}}Repository) WithTransaction(ctx context.Context, fn func(ctx
 	return r.db.WithTransaction(ctx, fn)
 }
 
-// Create implements domain.{{.Pascal}}Repository; new PLURAL_WORDS are active.
+// Create implements domain.{{.Pascal}}Repository; new {{.PluralWords}} are active.
 func (r *{{.Pascal}}Repository) Create(ctx context.Context, input domain.Create{{.Pascal}}Input) (*domain.{{.Pascal}}, error) {
 	row, err := r.db.Queries(ctx).Create{{.Pascal}}(ctx, sqlc.Create{{.Pascal}}Params{
 		Name:   input.Name,
@@ -379,9 +306,9 @@ func (r *{{.Pascal}}Repository) List(ctx context.Context, filter domain.{{.Pasca
 	var rows []sqlc.{{.Model}}
 	var err error
 	if filter.SortOrder == "asc" {
-		rows, err = queries.ListPASCAL_PLURALOldest(ctx, sqlc.ListPASCAL_PLURALOldestParams{Search: search, Limit: filter.Limit, Offset: filter.Offset})
+		rows, err = queries.List{{.PascalPlural}}Oldest(ctx, sqlc.List{{.PascalPlural}}OldestParams{Search: search, Limit: filter.Limit, Offset: filter.Offset})
 	} else {
-		rows, err = queries.ListPASCAL_PLURALNewest(ctx, sqlc.ListPASCAL_PLURALNewestParams{Search: search, Limit: filter.Limit, Offset: filter.Offset})
+		rows, err = queries.List{{.PascalPlural}}Newest(ctx, sqlc.List{{.PascalPlural}}NewestParams{Search: search, Limit: filter.Limit, Offset: filter.Offset})
 	}
 
 	if err != nil {
@@ -395,7 +322,7 @@ func (r *{{.Pascal}}Repository) List(ctx context.Context, filter domain.{{.Pasca
 		return items, int64(filter.Offset) + int64(len(rows)), nil
 	}
 
-	total, err := queries.CountPASCAL_PLURAL(ctx, search)
+	total, err := queries.Count{{.PascalPlural}}(ctx, search)
 	if err != nil {
 		return nil, 0, wrap("count", err)
 	}
@@ -477,8 +404,8 @@ func (s *{{.Pascal}}Service) Get{{.Pascal}}(ctx context.Context, uid uuid.UUID) 
 	return s.repo.GetByUUID(ctx, uid)
 }
 
-// ListPASCAL_PLURAL returns a page of PLURAL_WORDS.
-func (s *{{.Pascal}}Service) ListPASCAL_PLURAL(ctx context.Context, filter domain.{{.Pascal}}ListFilter) ([]*domain.{{.Pascal}}, int64, error) {
+// List{{.PascalPlural}} returns a page of {{.PluralWords}}.
+func (s *{{.Pascal}}Service) List{{.PascalPlural}}(ctx context.Context, filter domain.{{.Pascal}}ListFilter) ([]*domain.{{.Pascal}}, int64, error) {
 	return s.repo.List(ctx, filter)
 }
 
@@ -510,7 +437,7 @@ const serviceTestTmpl = `package service
 // 1  Test{{.Pascal}}Service_Create{{.Pascal}}_StoresInput  Valid input  Repository receives the input; its record is returned
 // 2  Test{{.Pascal}}Service_Get{{.Pascal}}_ReturnsFromRepository  Existing record  Repository asked for the UUID; its record is returned
 // 3  Test{{.Pascal}}Service_Get{{.Pascal}}_ReturnsFromRepository  Unknown UUID  Returns Err{{.Pascal}}NotFound
-// 4  Test{{.Pascal}}Service_ListPASCAL_PLURAL_PassesFilter  Search filter  Repository receives the filter; page and total returned
+// 4  Test{{.Pascal}}Service_List{{.PascalPlural}}_PassesFilter  Search filter  Repository receives the filter; page and total returned
 // 5  Test{{.Pascal}}Service_Update{{.Pascal}}_StoresChanges  New name  Repository receives the UUID and changes; result returned
 // 6  Test{{.Pascal}}Service_Delete{{.Pascal}}_DeletesByUUID  Existing record  Repository asked to delete the UUID; returns nil
 //
@@ -592,7 +519,7 @@ func Test{{.Pascal}}Service_Get{{.Pascal}}_ReturnsFromRepository(t *testing.T) {
 	})
 }
 
-func Test{{.Pascal}}Service_ListPASCAL_PLURAL_PassesFilter(t *testing.T) {
+func Test{{.Pascal}}Service_List{{.PascalPlural}}_PassesFilter(t *testing.T) {
 	filter := domain.{{.Pascal}}ListFilter{Search: "widget", Limit: 10, SortOrder: "desc"}
 	want := &domain.{{.Pascal}}{UUID: uuid.New(), Name: "widget"}
 	var asked domain.{{.Pascal}}ListFilter
@@ -603,10 +530,10 @@ func Test{{.Pascal}}Service_ListPASCAL_PLURAL_PassesFilter(t *testing.T) {
 		},
 	}
 
-	items, total, err := New{{.Pascal}}Service(repo).ListPASCAL_PLURAL(context.Background(), filter)
+	items, total, err := New{{.Pascal}}Service(repo).List{{.PascalPlural}}(context.Background(), filter)
 
 	if err != nil {
-		t.Fatalf("ListPASCAL_PLURAL() error = %v", err)
+		t.Fatalf("List{{.PascalPlural}}() error = %v", err)
 	}
 
 	if asked != filter {
@@ -614,15 +541,15 @@ func Test{{.Pascal}}Service_ListPASCAL_PLURAL_PassesFilter(t *testing.T) {
 	}
 
 	if len(items) != 1 {
-		t.Fatalf("ListPASCAL_PLURAL() returned %d items, want 1", len(items))
+		t.Fatalf("List{{.PascalPlural}}() returned %d items, want 1", len(items))
 	}
 
 	if items[0] != want {
-		t.Errorf("ListPASCAL_PLURAL() item = %+v, want the repository's record %+v", items[0], want)
+		t.Errorf("List{{.PascalPlural}}() item = %+v, want the repository's record %+v", items[0], want)
 	}
 
 	if total != 1 {
-		t.Errorf("ListPASCAL_PLURAL() total = %d, want 1", total)
+		t.Errorf("List{{.PascalPlural}}() total = %d, want 1", total)
 	}
 }
 
@@ -806,15 +733,15 @@ func ToUpdate{{.Pascal}}Input(req Update{{.Pascal}}Request) domain.Update{{.Pasc
 	return domain.Update{{.Pascal}}Input{Name: req.Name, Status: status}
 }
 
-// ListPASCAL_PLURALRequest binds query parameters for listing PLURAL_WORDS, ordered by creation time.
-type ListPASCAL_PLURALRequest struct {
+// List{{.PascalPlural}}Request binds query parameters for listing {{.PluralWords}}, ordered by creation time.
+type List{{.PascalPlural}}Request struct {
 	pagination.PageRequest
 	Search    string @@form:"search" binding:"omitempty" example:"widget"@@
 	SortOrder string @@form:"sort_order" binding:"omitempty,oneof=asc desc" example:"desc"@@
 }
 
-// To{{.Pascal}}ListFilter converts ListPASCAL_PLURALRequest to domain filter.
-func To{{.Pascal}}ListFilter(req ListPASCAL_PLURALRequest) domain.{{.Pascal}}ListFilter {
+// To{{.Pascal}}ListFilter converts List{{.PascalPlural}}Request to domain filter.
+func To{{.Pascal}}ListFilter(req List{{.PascalPlural}}Request) domain.{{.Pascal}}ListFilter {
 	return domain.{{.Pascal}}ListFilter{
 		Search:    req.Search,
 		Limit:     req.GetLimit(),
@@ -914,16 +841,16 @@ func (h *{{.Pascal}}Handler) Get{{.Pascal}}(ctx *gin.Context) {
 	h.responder.SendWithData(ctx, http.StatusOK, "{{.Name}}_retrieved", v1dto.New{{.Pascal}}Response(item))
 }
 
-// ListPASCAL_PLURAL handles GET /{{.Plural}}.
-func (h *{{.Pascal}}Handler) ListPASCAL_PLURAL(ctx *gin.Context) {
-	var req v1dto.ListPASCAL_PLURALRequest
+// List{{.PascalPlural}} handles GET /{{.Plural}}.
+func (h *{{.Pascal}}Handler) List{{.PascalPlural}}(ctx *gin.Context) {
+	var req v1dto.List{{.PascalPlural}}Request
 	if !validation.BindQuery(ctx, h.responder, h.validator, &req) {
 		return
 	}
 
 	req.SetDefaults()
 
-	items, total, err := h.service.ListPASCAL_PLURAL(ctx.Request.Context(), v1dto.To{{.Pascal}}ListFilter(req))
+	items, total, err := h.service.List{{.PascalPlural}}(ctx.Request.Context(), v1dto.To{{.Pascal}}ListFilter(req))
 	if err != nil {
 		h.responder.Error(ctx, err)
 		return
@@ -1011,11 +938,11 @@ func (r *{{.Pascal}}Routes) Version() string {
 func (r *{{.Pascal}}Routes) Register(group *gin.RouterGroup) {
 	{{.Camel}}Group := group.Group("/{{.Plural}}", gin.HandlerFunc(r.authenticate))
 
-	{{.Camel}}Group.POST("", r.guard.Can(r.handler.Create{{.Pascal}}, domain.PASCAL_PLURALCreate))
-	{{.Camel}}Group.GET("", r.guard.Can(r.handler.ListPASCAL_PLURAL, domain.PASCAL_PLURALRead))
-	{{.Camel}}Group.GET("/:uuid", r.guard.Can(r.handler.Get{{.Pascal}}, domain.PASCAL_PLURALRead))
-	{{.Camel}}Group.PATCH("/:uuid", r.guard.Can(r.handler.Update{{.Pascal}}, domain.PASCAL_PLURALUpdate))
-	{{.Camel}}Group.DELETE("/:uuid", r.guard.Can(r.handler.Delete{{.Pascal}}, domain.PASCAL_PLURALDelete))
+	{{.Camel}}Group.POST("", r.guard.Can(r.handler.Create{{.Pascal}}, domain.{{.PascalPlural}}Create))
+	{{.Camel}}Group.GET("", r.guard.Can(r.handler.List{{.PascalPlural}}, domain.{{.PascalPlural}}Read))
+	{{.Camel}}Group.GET("/:uuid", r.guard.Can(r.handler.Get{{.Pascal}}, domain.{{.PascalPlural}}Read))
+	{{.Camel}}Group.PATCH("/:uuid", r.guard.Can(r.handler.Update{{.Pascal}}, domain.{{.PascalPlural}}Update))
+	{{.Camel}}Group.DELETE("/:uuid", r.guard.Can(r.handler.Delete{{.Pascal}}, domain.{{.PascalPlural}}Delete))
 }
 
 // Docs implements router.Documented; it describes every route Register adds (the API docs at /docs).
@@ -1026,7 +953,7 @@ func (r *{{.Pascal}}Routes) Docs() []apidoc.Route {
 	// Errors lists what the handler and service answer; the router adds the middlewares' own.
 	return []apidoc.Route{
 		{ID: "create{{.Pascal}}", Method: http.MethodPost, Path: "/{{.Plural}}", Summary: "Create a {{.Name}}", Body: v1dto.Create{{.Pascal}}Request{}, Status: http.StatusCreated, Response: item},
-		{ID: "listPASCAL_PLURAL", Method: http.MethodGet, Path: "/{{.Plural}}", Summary: "List {{.Plural}}", Query: v1dto.ListPASCAL_PLURALRequest{}, Response: item, Paginated: true},
+		{ID: "list{{.PascalPlural}}", Method: http.MethodGet, Path: "/{{.Plural}}", Summary: "List {{.Plural}}", Query: v1dto.List{{.PascalPlural}}Request{}, Response: item, Paginated: true},
 		{ID: "get{{.Pascal}}", Method: http.MethodGet, Path: "/{{.Plural}}/:uuid", Summary: "Get a {{.Name}}", Response: item, Errors: notFound},
 		{ID: "update{{.Pascal}}", Method: http.MethodPatch, Path: "/{{.Plural}}/:uuid", Summary: "Update a {{.Name}}", Body: v1dto.Update{{.Pascal}}Request{}, Response: item, Errors: notFound},
 		{ID: "delete{{.Pascal}}", Method: http.MethodDelete, Path: "/{{.Plural}}/:uuid", Summary: "Delete a {{.Name}}", Errors: notFound},
@@ -1090,18 +1017,18 @@ var Module = fx.Module("{{.Name}}",
 func registerTranslations(translator *i18n.Translator) {
 	translator.AddTranslations(map[string]map[string]string{
 		i18n.LangEN: {
-			"permission_group.{{.Plural}}":  "PLURAL_TITLE",
-			"permission.{{.Plural}}.read":   "View PLURAL_WORDS",
-			"permission.{{.Plural}}.create": "Create PLURAL_WORDS",
-			"permission.{{.Plural}}.update": "Update PLURAL_WORDS",
-			"permission.{{.Plural}}.delete": "Delete PLURAL_WORDS",
+			"permission_group.{{.Plural}}":  "{{.PluralTitle}}",
+			"permission.{{.Plural}}.read":   "View {{.PluralWords}}",
+			"permission.{{.Plural}}.create": "Create {{.PluralWords}}",
+			"permission.{{.Plural}}.update": "Update {{.PluralWords}}",
+			"permission.{{.Plural}}.delete": "Delete {{.PluralWords}}",
 
-			"{{.Name}}_not_found": "NAME_WORDS not found",
-			"{{.Name}}_created":   "NAME_WORDS created successfully",
-			"{{.Name}}_retrieved": "NAME_WORDS retrieved successfully",
-			"{{.Plural}}_listed":  "PLURAL_TITLE listed successfully",
-			"{{.Name}}_updated":   "NAME_WORDS updated successfully",
-			"{{.Name}}_deleted":   "NAME_WORDS deleted successfully",
+			"{{.Name}}_not_found": "{{.NameWords}} not found",
+			"{{.Name}}_created":   "{{.NameWords}} created successfully",
+			"{{.Name}}_retrieved": "{{.NameWords}} retrieved successfully",
+			"{{.Plural}}_listed":  "{{.PluralTitle}} listed successfully",
+			"{{.Name}}_updated":   "{{.NameWords}} updated successfully",
+			"{{.Name}}_deleted":   "{{.NameWords}} deleted successfully",
 		},
 	})
 }
