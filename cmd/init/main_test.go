@@ -518,3 +518,4 @@ func TestSetupGitHooks(t *testing.T) {
 		t.Errorf("pre-push hook missing go test check")
 	}
 }
+
