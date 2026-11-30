@@ -67,7 +67,9 @@ func CoreModules(cfg *config.Config) []fx.Option {
 		),
 
 		i18n.Module,
-		fx.Invoke(func(t *i18n.Translator) { t.SetDefaultLang(cfg.Language) }),
+		fx.Invoke(func(t *i18n.Translator) {
+			t.SetDefaultLang(cfg.Language)
+		}),
 		response.Module,
 
 		fx.Provide(provideValidationOptions),
@@ -144,29 +146,25 @@ func NewAPIFx() *fx.App {
 	return fx.New(FxOptions(cfg)...)
 }
 
-// NewConsoleFx assembles the Fx application for running a single CLI command. Logs go to files
-// only; --verbose prints app logs and executed SQL, --debug prints everything (Fx events too).
+// NewConsoleFx assembles the CLI app (--verbose: logs/SQL, --debug: verbose + Fx events).
 func NewConsoleFx() *fx.App {
 	cfg := config.NewConfig()
 	verbose, debug := consoleFlags()
 
-	opts := []fx.Option{
-		fx.Invoke(console.RunSelected),
+	opts := []fx.Option{fx.Invoke(console.RunSelected)}
+	if !debug {
+		opts = append(opts, fxErrorsOnly())
 	}
 
 	switch {
 	case debug:
-		cfg.Logger.Output = logger.OutputConsole
+		cfg.Logger.Output, cfg.DB.QueryLogging = logger.OutputConsole, true
 		cfg.Logger.AppLevel, cfg.Logger.SQLLevel = "debug", "debug"
-		cfg.DB.QueryLogging = true
 	case verbose:
-		cfg.Logger.Output = logger.OutputConsole
+		cfg.Logger.Output, cfg.DB.QueryLogging = logger.OutputConsole, true
 		cfg.Logger.AppLevel, cfg.Logger.SQLLevel = "info", "info"
-		cfg.DB.QueryLogging = true
-		opts = append(opts, fxErrorsOnly())
 	default:
 		cfg.Logger.Output = logger.OutputFile
-		opts = append(opts, fxErrorsOnly())
 	}
 
 	return fx.New(append(CoreModules(cfg), opts...)...)
@@ -191,12 +189,12 @@ func consoleFlags() (verbose, debug bool) {
 	return verbose, debug
 }
 
-// fxErrorsOnly replaces CoreModules' Fx logger (the last WithLogger wins) with one that prints
-// only failures to stderr, so a startup error such as an unreachable database is never silent.
+// fxErrorsOnly restricts Fx logging to errors only on stderr.
 func fxErrorsOnly() fx.Option {
 	return fx.WithLogger(func() fxevent.Logger {
 		enc := zapcore.NewConsoleEncoder(zap.NewDevelopmentEncoderConfig())
-		return &fxevent.ZapLogger{Logger: zap.New(zapcore.NewCore(enc, zapcore.Lock(os.Stderr), zapcore.ErrorLevel))}
+		core := zapcore.NewCore(enc, zapcore.Lock(os.Stderr), zapcore.ErrorLevel)
+		return &fxevent.ZapLogger{Logger: zap.New(core)}
 	})
 }
 
@@ -207,13 +205,11 @@ type auditRecorderParams struct {
 	Recorder auditlog.Recorder `name:"audit" optional:"true"`
 }
 
-// provideAuditRecorder gives the features the audit feature's Recorder, or auditlog.Nop when
-// audit.Module is removed, so the features that record need no change.
+// provideAuditRecorder returns the audit recorder or auditlog.Nop when absent.
 func provideAuditRecorder(p auditRecorderParams) auditlog.Recorder {
 	if p.Recorder == nil {
 		return auditlog.Nop{}
 	}
-
 	return p.Recorder
 }
 
@@ -279,8 +275,7 @@ func provideSecurityOptions(cfg *config.Config, log *zap.Logger) (security.Optio
 	return opts, nil
 }
 
-// provideCacheOptions uses Redis when enabled, otherwise no cache, because an in-memory cache
-// would let other instances keep serving revoked sessions and permissions.
+// provideCacheOptions configures Redis when enabled, otherwise falls back to DriverNoop.
 func provideCacheOptions(cfg *config.Config) cache.Options {
 	if !cfg.Redis.Enabled {
 		return cache.Options{Driver: cache.DriverNoop}
@@ -333,8 +328,7 @@ func provideMailerOptions(cfg *config.Config, log *zap.Logger) mailer.Options {
 	}
 }
 
-// provideRecaptchaOptions builds recaptcha.Options from cfg.Recaptcha; the mock is used only in
-// development.
+// provideRecaptchaOptions builds recaptcha.Options from cfg.Recaptcha; the mock is used only in development.
 func provideRecaptchaOptions(cfg *config.Config) (recaptcha.Options, error) {
 	dev := cfg.IsDevelopment()
 	if !dev && cfg.Auth.RecaptchaOnLogin && cfg.Recaptcha.SecretKey == "" {

@@ -2,18 +2,20 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jun-develop/junkit/console"
 
 	"jungo/internal/database/primary"
 )
 
-// HealthCheckCommand pings the database and reports the number of users.
+// HealthCheckCommand pings the database and verifies the schema is ready.
 //
 // Usage:
 //
-//	task console CMD="health:check"
+// task console CMD="health:check"
 type HealthCheckCommand struct {
 	db *primary.DB
 }
@@ -34,12 +36,13 @@ func (c *HealthCheckCommand) Run(ctx context.Context, _ []string) error {
 		return fmt.Errorf("ping database: %w", err)
 	}
 
-	var count int64
-	if err := c.db.Executor(ctx).QueryRow(ctx, "SELECT COUNT(*) FROM users").Scan(&count); err != nil {
-		return fmt.Errorf("count users: %w", err)
+	var dummy int
+	err := c.db.Executor(ctx).QueryRow(ctx, "SELECT 1 FROM users LIMIT 1").Scan(&dummy)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("users table not ready: %w", err)
 	}
 
-	console.Successf("Database reachable, %d user(s)", count)
+	console.Success("Database reachable and schema ready")
 
 	return nil
 }

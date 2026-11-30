@@ -2,7 +2,7 @@ package domain
 
 import "github.com/jun-develop/junkit/response"
 
-// Domain errors for the access feature; actor.ErrCannotManageStrongerUser is translated here too.
+// Domain errors for the access feature.
 var (
 	ErrUserNotFound         = response.New(response.NotFound, "user_not_found")
 	ErrRoleNotFound         = response.New(response.NotFound, "role_not_found")

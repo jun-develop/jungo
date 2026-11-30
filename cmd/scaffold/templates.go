@@ -221,8 +221,7 @@ type {{.Pascal}}Service interface {
 
 const domainPermissionTmpl = `package domain
 
-// Permission codes ("resource:action") the {{.Name}} feature checks; each must also be a row in the
-// permissions table (this feature's migration inserts them).
+// Permission codes ("resource:action") for the {{.Name}} feature.
 const (
 	{{.PascalPlural}}Read   = "{{.Plural}}:read"
 	{{.PascalPlural}}Create = "{{.Plural}}:create"
@@ -230,9 +229,13 @@ const (
 	{{.PascalPlural}}Delete = "{{.Plural}}:delete"
 )
 
-// Permissions lists the {{.Name}} feature's permission codes; the module provides them to the
-// "permissions" Fx group.
-var Permissions = []string{ {{.PascalPlural}}Read, {{.PascalPlural}}Create, {{.PascalPlural}}Update, {{.PascalPlural}}Delete}
+// Permissions lists all permission codes for the {{.Name}} feature.
+var Permissions = []string{ 
+	{{.PascalPlural}}Read, 
+	{{.PascalPlural}}Create, 
+	{{.PascalPlural}}Update, 
+	{{.PascalPlural}}Delete,
+}
 `
 
 const domainErrorsTmpl = `package domain

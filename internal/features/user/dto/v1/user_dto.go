@@ -68,16 +68,19 @@ type UpdateMeRequest struct {
 
 // ToUpdateMeInput converts UpdateMeRequest to domain input.
 func ToUpdateMeInput(req UpdateMeRequest) domain.UpdateUserInput {
-	return domain.UpdateUserInput{FirstName: req.FirstName, LastName: req.LastName, PhoneNumber: req.PhoneNumber}
+	return domain.UpdateUserInput{
+		FirstName:   req.FirstName,
+		LastName:    req.LastName,
+		PhoneNumber: req.PhoneNumber,
+	}
 }
 
 // ListUsersRequest binds query parameters for listing users. role_uuid may repeat: a user holding any
 // of the roles matches, and an unknown UUID matches no one.
 type ListUsersRequest struct {
 	pagination.PageRequest
-	Search string `form:"search" binding:"omitempty" example:"John"`
-	Status string `form:"status" binding:"omitempty,oneof=active inactive" example:"active"`
-	// RoleUUID is singular, as its parameter, so validation errors name it "role_uuid[0]".
+	Search    string   `form:"search" binding:"omitempty" example:"John"`
+	Status    string   `form:"status" binding:"omitempty,oneof=active inactive" example:"active"`
 	RoleUUID  []string `form:"role_uuid" binding:"omitempty,dive,uuid"`
 	SortBy    string   `form:"sort_by" binding:"omitempty,oneof=created_at email first_name last_name status" example:"created_at"`
 	SortOrder string   `form:"sort_order" binding:"omitempty,oneof=asc desc" example:"desc"`
@@ -91,7 +94,6 @@ func ToUserListFilter(req ListUsersRequest) domain.UserListFilter {
 		Offset:    req.GetOffset(),
 		SortBy:    req.SortBy,
 		SortOrder: req.SortOrder,
-		// The binding tag guarantees UUIDs.
 		RoleUUIDs: slicex.Map(req.RoleUUID, uuid.MustParse),
 	}
 
@@ -113,18 +115,17 @@ func ToUserListFilter(req ListUsersRequest) domain.UserListFilter {
 
 // UserResponse represents the JSON response for a user.
 type UserResponse struct {
-	UUID        uuid.UUID  `json:"uuid"`
-	Email       string     `json:"email"`
-	FirstName   string     `json:"first_name"`
-	LastName    string     `json:"last_name"`
-	PhoneNumber *string    `json:"phone_number"`
-	AvatarURL   *string    `json:"avatar_url"`
-	Status      string     `json:"status" enum:"active inactive"`
-	Active      bool       `json:"active"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   *time.Time `json:"updated_at"`
-	// Roles are the user's roles by name.
-	Roles []UserRoleResponse `json:"roles"`
+	UUID        uuid.UUID          `json:"uuid"`
+	Email       string             `json:"email"`
+	FirstName   string             `json:"first_name"`
+	LastName    string             `json:"last_name"`
+	PhoneNumber *string            `json:"phone_number"`
+	AvatarURL   *string            `json:"avatar_url"`
+	Status      string             `json:"status" enum:"active inactive"`
+	Active      bool               `json:"active"`
+	CreatedAt   time.Time          `json:"created_at"`
+	UpdatedAt   *time.Time         `json:"updated_at"`
+	Roles       []UserRoleResponse `json:"roles"`
 }
 
 // UserRoleResponse is a role in UserResponse.

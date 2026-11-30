@@ -77,8 +77,7 @@ type BannerConfig struct {
 type SecurityConfig struct {
 	MaxRequestBodySize int64    `env:"SECURITY_MAX_BODY_SIZE" envDefault:"2097152"`
 	TrustedProxies     []string `env:"SECURITY_TRUSTED_PROXIES"`
-	// ForceHSTS sends Strict-Transport-Security even over plain HTTP, for a TLS-terminating proxy.
-	ForceHSTS bool `env:"SECURITY_FORCE_HSTS" envDefault:"false"`
+	ForceHSTS          bool     `env:"SECURITY_FORCE_HSTS" envDefault:"false"`
 }
 
 // RedisConfig configures the Redis cache connection.
@@ -90,8 +89,7 @@ type RedisConfig struct {
 	DB       int    `env:"REDIS_DB" envDefault:"0"`
 }
 
-// StorageConfig configures the public URL of uploads (files live in StoragePath("uploads")).
-// An empty BaseURL follows API_SERVER_PORT (http://localhost:<port>/uploads).
+// StorageConfig configures the public base URL for uploaded files.
 type StorageConfig struct {
 	BaseURL string `env:"STORAGE_BASE_URL"`
 }
@@ -104,13 +102,12 @@ type TelegramConfig struct {
 
 // MailConfig configures outgoing email. Driver is smtp, brevo or log (logs instead of sending).
 type MailConfig struct {
-	Driver       string `env:"MAIL_DRIVER" envDefault:"log"`
-	From         string `env:"MAIL_FROM"`
-	SMTPHost     string `env:"MAIL_SMTP_HOST"`
-	SMTPPort     int    `env:"MAIL_SMTP_PORT" envDefault:"587"`
-	SMTPUsername string `env:"MAIL_SMTP_USERNAME"`
-	SMTPPassword string `env:"MAIL_SMTP_PASSWORD"`
-	// SMTPAllowPlaintext sends without TLS; only for a local server such as Mailpit.
+	Driver             string `env:"MAIL_DRIVER" envDefault:"log"`
+	From               string `env:"MAIL_FROM"`
+	SMTPHost           string `env:"MAIL_SMTP_HOST"`
+	SMTPPort           int    `env:"MAIL_SMTP_PORT" envDefault:"587"`
+	SMTPUsername       string `env:"MAIL_SMTP_USERNAME"`
+	SMTPPassword       string `env:"MAIL_SMTP_PASSWORD"`
 	SMTPAllowPlaintext bool   `env:"MAIL_SMTP_ALLOW_PLAINTEXT" envDefault:"false"`
 	BrevoAPIKey        string `env:"MAIL_BREVO_API_KEY"`
 }
@@ -122,8 +119,7 @@ type RecaptchaConfig struct {
 	Mock      bool    `env:"RECAPTCHA_MOCK" envDefault:"true"`
 }
 
-// AuthConfig configures token authentication. Token keys are base64 (`openssl rand -base64 32`);
-// changing either key invalidates every issued token.
+// AuthConfig configures authentication tokens, TTLs, and security keys.
 type AuthConfig struct {
 	TokenHMACSecret    string `env:"AUTH_TOKEN_HMAC_SECRET"`
 	TokenEncryptionKey string `env:"AUTH_TOKEN_ENCRYPTION_KEY"`
@@ -180,8 +176,7 @@ type Config struct {
 	Auth      AuthConfig
 }
 
-// StoragePath returns a path inside StorageDir, e.g. StoragePath("logs", "app.log").
-// Anything new the app writes to disk goes through it, so STORAGE_DIR stays the only setting.
+// StoragePath returns a path joined inside StorageDir (e.g. "logs", "app.log").
 func (c *Config) StoragePath(elem ...string) string {
 	return filepath.Join(append([]string{c.StorageDir}, elem...)...)
 }

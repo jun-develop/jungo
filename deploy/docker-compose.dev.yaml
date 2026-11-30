@@ -55,7 +55,6 @@ services:
           memory: 512M
           cpus: "0.50"
 
-  # Enable with: task app-dev WITH=cache
   redis:
     image: redis:7-alpine
     profiles: ["cache", "full"]
@@ -74,8 +73,6 @@ services:
           memory: 256M
           cpus: "0.25"
 
-  # Enable with: task app-dev WITH=mail. A local SMTP server (MAIL_DRIVER=smtp, MAIL_SMTP_HOST=mailpit,
-  # MAIL_SMTP_PORT=1025, MAIL_SMTP_ALLOW_PLAINTEXT=true: Mailpit has no TLS); read the emails at http://localhost:8025.
   mailpit:
     image: axllent/mailpit
     profiles: ["mail", "full"]

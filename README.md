@@ -51,13 +51,12 @@ a reference for the `junkit` packages.
 |---|---|---|---|
 | **Docker Desktop** (Docker + Docker Compose) | Running the app, Postgres, and every other service — the primary, supported way to run this project | `brew install --cask docker`, or download from [docker.com](https://www.docker.com/products/docker-desktop/) | Download from [docker.com](https://www.docker.com/products/docker-desktop/) (the installer sets up the required WSL2 backend), or `winget install Docker.DockerDesktop` |
 | **[`go-task`](https://taskfile.dev)** (Task runner) | Running project tasks (`task app-dev`, `task migrate-up`, ...) — cross-platform Makefile replacement | `brew install go-task` | `scoop install task` (or installed automatically by `cmd/init`) |
-| **[`golang-migrate`](https://github.com/golang-migrate/migrate) CLI** | `task migrate-*` — creating/rolling back database migrations. It always runs from your host, pointed at the Postgres port the dev stack exposes | `brew install golang-migrate` | `scoop install migrate` (needs [Scoop](https://scoop.sh) — see below) |
 | **`psql`** (PostgreSQL client) | `task export-db` / manual psql queries against the exposed Postgres port | `brew install libpq && brew link --force libpq` (client only, no server) | `scoop install postgresql` (includes `psql`) |
 | **[`sqlc`](https://sqlc.dev)** | `task sqlc` — regenerating `internal/database/primary/sqlc` after you change a query, and after every `task feature` (a generated feature does not build before). Not needed just to run the app | `brew install sqlc` | Download the Windows binary from the [sqlc releases page](https://github.com/sqlc-dev/sqlc/releases) |
 | **Go 1.27.4** *(optional)* | Only if you run things outside Docker (`go build`, `go test`, `go run ./cmd/console`, ...) | `brew install go` | [go.dev/dl](https://go.dev/dl/) |
 
 Windows without [Scoop](https://scoop.sh) yet: install it first, in a regular (non-admin)
-PowerShell terminal, then run `scoop install task migrate postgresql` as above.
+PowerShell terminal, then run `scoop install task postgresql` as above.
 
 ```powershell
 Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
@@ -179,9 +178,10 @@ Run `task --list` (or `task`) for the full list.
 | Command | What it does |
 |---|---|
 | `task migrate-up` | Apply pending migrations + SQL functions (+ demo data in development), pure Go cross-platform |
-| `task migrate-down` | Roll back the last migration |
-| `task migrate-refresh` | Drop everything and re-run all migrations (**destroys data**) |
-| `task migrate-create NAME=add_x` | Scaffold a new migration |
+| `task migrate-down` | Roll back the last migration batch (or `task migrate-down STEP=1`) |
+| `task migrate-status` | Show migration status table (applied vs pending) |
+| `task migrate-refresh` | Roll back all and re-apply all migrations (**destroys data**) |
+| `task migrate-create NAME=add_x` | Scaffold a new migration pair (.up.sql & .down.sql) |
 | `task export-db` | Dump the running stack's database to `./<DB_NAME>_backup.sql` (gitignored) |
 | `task sqlc` | Regenerate `internal/database/primary/sqlc` from `internal/database/primary/queries` |
 
@@ -210,8 +210,7 @@ watches this repo. To pick up a `junkit` change: publish a new tag in that repo,
 
 1. `postgresql` (no port published to the host);
 2. `migrate`, a one-shot container running `./console db:migrate`: it applies the migrations and
-   SQL functions built into the binary, keeping golang-migrate's `schema_migrations` table (so
-   `task migrate-up` and it can be used on the same database), then exits;
+   SQL functions built into the binary, managing the Laravel-style `schema_migrations` table, then exits;
 3. `app`, once `migrate` succeeded, with `API_ENVIRONMENT=production` and `GIN_MODE=release`
    forced whatever `.env` says.
 

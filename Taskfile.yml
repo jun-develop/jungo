@@ -61,27 +61,29 @@ tasks:
       - '{{.COMPOSE_PROD}} down'
 
   migrate-up:
-    desc: Apply all pending migrations and SQL functions (pure Go, cross-platform)
+    desc: Apply pending migrations and SQL functions (pure Go, cross-platform)
     cmds:
-      - go run ./cmd/console db:migrate
-
-  migrate-create:
-    desc: Create a new migration (task migrate-create NAME=add_x_table)
-    cmds:
-      - migrate create -ext sql -dir {{.PRIMARY_DIR}}/migrations -seq {{.NAME}}
-    requires:
-      vars: [NAME]
+      - 'go run ./cmd/console db:migrate up {{if .STEP}}{{.STEP}}{{end}}'
 
   migrate-down:
-    desc: Roll back the last migration (development only)
+    desc: Roll back last migration batch or N steps (task migrate-down [STEP=1])
     cmds:
-      - migrate -database "{{.PRIMARY_DSN}}" -path {{.PRIMARY_DIR}}/migrations down 1
+      - 'go run ./cmd/console db:migrate rollback {{if .STEP}}{{.STEP}}{{end}}'
+
+  migrate-status:
+    desc: Show migration status table (pure Go, cross-platform)
+    cmds:
+      - go run ./cmd/console db:migrate status
 
   migrate-refresh:
-    desc: Drop all tables and re-run all migrations (destroys data)
+    desc: Roll back all and re-apply all migrations (pure Go, development only)
     cmds:
-      - migrate -database "{{.PRIMARY_DSN}}" -path {{.PRIMARY_DIR}}/migrations drop -f
-      - task: migrate-up
+      - go run ./cmd/console db:migrate refresh
+
+  migrate-create:
+    desc: Create a new migration pair (task migrate-create [NAME=add_x_table])
+    cmds:
+      - go run ./cmd/console db:migrate create {{.NAME}}
 
   export-db:
     desc: Dump the database from running PostgreSQL container to a SQL file (task export-db [FILE=backup.sql])

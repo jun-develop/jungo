@@ -50,8 +50,8 @@ github.com/jackc/puddle/v2 v2.2.4 h1:N6Mz6EGB9DL0bz3OEfxJ7eoOpjRHnnjpOh+G8kbLoG8
 github.com/jackc/puddle/v2 v2.2.4/go.mod h1:vriiEXHvEE654aYKXXjOvZM39qJ0q+azkZFrfEOc3H4=
 github.com/json-iterator/go v1.1.12 h1:PV8peI4a0ysnczrg+LtxykD8LfKY9ML6u2jnxaEnrnM=
 github.com/json-iterator/go v1.1.12/go.mod h1:e30LSqwooZae/UwlEbR2852Gd8hjQvJoHmT4TnhNGBo=
-github.com/jun-develop/junkit v0.0.17-0.20261130025943-6c19e7b94967 h1:ICK3bM+AwAjVDANd24+E3rAP7TxI8BlCiAhMx7mW99c=
-github.com/jun-develop/junkit v0.0.17-0.20261130025943-6c19e7b94967/go.mod h1:OX6yZMFy5akAmc8mTj7eFv5s2ZOr0/MJj0OgGJC7/qM=
+github.com/jun-develop/junkit v0.0.17-0.20261130150327-e5d50c807918 h1:7pWIqaaosqpKiWetTbVSK5Mab7WDYOWluIgO2+L3A78=
+github.com/jun-develop/junkit v0.0.17-0.20261130150327-e5d50c807918/go.mod h1:OX6yZMFy5akAmc8mTj7eFv5s2ZOr0/MJj0OgGJC7/qM=
 github.com/klauspost/cpuid/v2 v2.4.2 h1:xRw7IZEsAgVCp6trS/DgWbTAqpixhmywgVgBjYGg1bQ=
 github.com/klauspost/cpuid/v2 v2.4.2/go.mod h1:19jmZ9mjzoF//ddRSUsv0zfBTJWh3QJh9FNxZTMrGxU=
 github.com/leodido/go-urn v1.5.0 h1:pLqT2kq1zpHW/1D18QMjMpdtX7cekxqtJJjg5ANyWw0=

@@ -16,18 +16,21 @@ var (
 	ErrCannotManageStrongerUser = response.New(response.Forbidden, "cannot_manage_stronger_user")
 )
 
-// PermissionCode is a permission code in a request or response body, e.g. "users:read". The API docs
-// give it every code the features declare as its values, so clients can type it.
+// PermissionCode is a typed permission code for API DTOs (e.g. "users:read").
 type PermissionCode string
 
-// PermissionCodes converts codes for a response body; the result is never nil.
+// PermissionCodes converts domain strings to DTO codes for responses (e.g. []string{"users:read"} -> []PermissionCode).
 func PermissionCodes(codes []string) []PermissionCode {
-	return slicex.Map(codes, func(c string) PermissionCode { return PermissionCode(c) })
+	return slicex.Map(codes, func(c string) PermissionCode {
+		return PermissionCode(c)
+	})
 }
 
-// CodeStrings converts the codes of a request body back to the strings the domain uses.
+// CodeStrings converts request DTO codes back to domain strings (e.g. []PermissionCode -> []string).
 func CodeStrings(codes []PermissionCode) []string {
-	return slicex.Map(codes, func(c PermissionCode) string { return string(c) })
+	return slicex.Map(codes, func(c PermissionCode) string {
+		return string(c)
+	})
 }
 
 // Actor is the authenticated user of a request and the permission codes they hold.
@@ -47,22 +50,23 @@ func (a *Actor) Is(userUUID uuid.UUID) bool {
 	return a.UserUUID == userUUID
 }
 
-// actorKey is the private context key for the Actor.
-type actorKey struct{}
+type contextKey string
+
+const actorKey contextKey = "actor"
 
 // With returns a copy of ctx carrying a.
 func With(ctx context.Context, a *Actor) context.Context {
-	return context.WithValue(ctx, actorKey{}, a)
+	return context.WithValue(ctx, actorKey, a)
 }
 
 // From returns the Actor stored in ctx by middleware.Guard.
 func From(ctx context.Context) (*Actor, bool) {
-	a, ok := ctx.Value(actorKey{}).(*Actor)
+	a, ok := ctx.Value(actorKey).(*Actor)
+	
 	return a, ok && a != nil
 }
 
-// RequireSelfOrPermission allows the actor when they are userUUID or hold permission. A context
-// without an actor is denied, so a service method called outside a guarded route fails closed.
+// RequireSelfOrPermission checks that the actor is userUUID or holds permission.
 func RequireSelfOrPermission(ctx context.Context, userUUID uuid.UUID, permission string) error {
 	a, ok := From(ctx)
 	if !ok || (!a.Is(userUUID) && !a.Has(permission)) {
@@ -88,15 +92,12 @@ type PermissionReader interface {
 	GetUserPermissions(ctx context.Context, userID int64) ([]string, error)
 }
 
-// TargetPermissionReader reads the permission codes of an actor and of the user they act on, in
-// one round trip, from the database.
+// TargetPermissionReader reads permissions for both actor and target user in one query.
 type TargetPermissionReader interface {
 	GetActorAndTargetPermissions(ctx context.Context, actorID, targetID int64) (actor, target []string, err error)
 }
 
-// Reload re-reads the actor's permissions from the database instead of the cached copy, and returns
-// ErrForbidden if ctx has no actor or they no longer hold permission. Use it before granting or
-// revoking access.
+// Reload fetches fresh permissions from DB and verifies the actor still holds permission.
 func Reload(ctx context.Context, r PermissionReader, permission string) ([]string, error) {
 	a, ok := From(ctx)
 	if !ok {
@@ -115,10 +116,7 @@ func Reload(ctx context.Context, r PermissionReader, permission string) ([]strin
 	return held, nil
 }
 
-// RequireManage allows the actor to act on the user targetID: read from the database, they must
-// still hold permission and every permission the target holds, so no one manages a stronger user.
-// It returns the actor's permissions. Lock the target's row first, so role changes committed
-// meanwhile are seen.
+// RequireManage ensures the actor holds permission and all permissions of targetID (cannot manage stronger users).
 func RequireManage(ctx context.Context, r TargetPermissionReader, targetID int64, permission string) ([]string, error) {
 	a, ok := From(ctx)
 	if !ok {

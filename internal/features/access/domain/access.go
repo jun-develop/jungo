@@ -29,9 +29,7 @@ type CreateRoleInput struct {
 
 // RoleListFilter holds parameters for searching, sorting and paginating roles.
 type RoleListFilter struct {
-	// Search matches code or name.
 	Search string
-	// SortBy is name, code, created_at or user_count; SortOrder is asc or desc.
 	SortBy    string
 	SortOrder string
 	Limit     int32
@@ -46,7 +44,6 @@ type AccessRepository interface {
 	ListPermissions(ctx context.Context) ([]Permission, error)
 	CreateRole(ctx context.Context, code, name string) (*Role, error)
 	ListRoles(ctx context.Context, uuids []uuid.UUID, countUsers bool) ([]*Role, error)
-	// ListRolesPage returns a page of roles with their user counts, and the total for pagination.
 	ListRolesPage(ctx context.Context, filter RoleListFilter) ([]*Role, int64, error)
 	LockRoles(ctx context.Context, uuids []uuid.UUID) error
 	UpdateRoleName(ctx context.Context, roleID int64, name string) error
@@ -57,8 +54,7 @@ type AccessRepository interface {
 	ReplaceUserRoles(ctx context.Context, userID int64, roleIDs []int64) error
 }
 
-// UserLookup finds users by UUID; implemented over the user feature. Both return
-// domain.ErrUserNotFound for an unknown user.
+// UserLookup finds users by UUID.
 type UserLookup interface {
 	GetUserID(ctx context.Context, uid uuid.UUID) (int64, error)
 	LockUser(ctx context.Context, uid uuid.UUID) (int64, error)
