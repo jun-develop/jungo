@@ -1,0 +1,160 @@
+version: '3'
+
+dotenv: ['.env']
+
+vars:
+  COMPOSE_DEV: 'docker compose -f deploy/docker-compose.dev.yaml --env-file .env'
+  COMPOSE_PROD: 'docker compose -f deploy/docker-compose.yaml --env-file .env'
+  PROFILE: '{{if .WITH}}--profile {{.WITH}}{{end}}'
+  PRIMARY_DIR: 'internal/database/primary'
+  PRIMARY_DSN: 'postgres://{{.DB_USER}}:{{.DB_PASSWORD}}@localhost:{{.DB_PORT}}/{{.DB_NAME}}?sslmode={{.DB_SSLMODE | default "disable"}}'
+
+tasks:
+  default:
+    desc: Show available tasks
+    cmds:
+      - task --list
+
+  app-init:
+    desc: Interactively initialize project environment (.env, secrets, CI/CD)
+    cmds:
+      - go run ./cmd/init
+
+  app-dev:
+    desc: Start development stack (App + PostgreSQL). Use WITH=cache or WITH=mail
+    cmds:
+      - '{{.COMPOSE_DEV}} {{.PROFILE}} up --build'
+
+  app-dev-bg:
+    desc: Start development stack in detached mode
+    cmds:
+      - '{{.COMPOSE_DEV}} {{.PROFILE}} up --build -d'
+
+  app-dev-down:
+    desc: Stop and remove development stack
+    cmds:
+      - '{{.COMPOSE_DEV}} down'
+
+  app-dev-local:
+    desc: Start dev stack using local junkit (go.work.local)
+    cmds:
+      - '{{.COMPOSE_DEV}} -f deploy/docker-compose.local.yaml {{.PROFILE}} up --build'
+
+  app-logs:
+    desc: Follow application container logs
+    cmds:
+      - '{{.COMPOSE_DEV}} logs -f app'
+
+  app-prod:
+    desc: Build and start production stack (migrations, App, PostgreSQL)
+    cmds:
+      - '{{.COMPOSE_PROD}} {{.PROFILE}} up --build'
+
+  app-prod-bg:
+    desc: Start production stack in detached mode
+    cmds:
+      - '{{.COMPOSE_PROD}} {{.PROFILE}} up --build -d'
+
+  app-prod-down:
+    desc: Stop and remove production stack
+    cmds:
+      - '{{.COMPOSE_PROD}} down'
+
+  migrate-up:
+    desc: Apply all pending migrations and SQL functions (pure Go, cross-platform)
+    cmds:
+      - go run ./cmd/console db:migrate
+
+  migrate-create:
+    desc: Create a new migration (task migrate-create NAME=add_x_table)
+    cmds:
+      - migrate create -ext sql -dir {{.PRIMARY_DIR}}/migrations -seq {{.NAME}}
+    requires:
+      vars: [NAME]
+
+  migrate-down:
+    desc: Roll back the last migration (development only)
+    cmds:
+      - migrate -database "{{.PRIMARY_DSN}}" -path {{.PRIMARY_DIR}}/migrations down 1
+
+  migrate-refresh:
+    desc: Drop all tables and re-run all migrations (destroys data)
+    cmds:
+      - migrate -database "{{.PRIMARY_DSN}}" -path {{.PRIMARY_DIR}}/migrations drop -f
+      - task: migrate-up
+
+  export-db:
+    desc: Dump the database from running PostgreSQL container to a SQL file (task export-db [FILE=backup.sql])
+    vars:
+      DUMP_FILE: '{{.FILE | default (printf "%s_backup.sql" .DB_NAME)}}'
+    cmds:
+      - '{{.COMPOSE_DEV}} exec -T postgresql pg_dump -U {{.DB_USER}} -d {{.DB_NAME}} --no-owner --no-privileges > {{.DUMP_FILE}}'
+      - echo "Exported database to {{.DUMP_FILE}}"
+
+  sqlc:
+    desc: Regenerate sqlc database packages from SQL queries
+    cmds:
+      - sqlc generate
+
+  feature:
+    desc: Generate a new feature (task feature [NAME=product] [TABLE=custom_table])
+    cmds:
+      - go run ./cmd/scaffold -name "{{.NAME}}" -table "{{.TABLE}}"
+
+  feature-remove:
+    desc: Remove a generated feature (task feature-remove [NAME=product])
+    cmds:
+      - go run ./cmd/scaffold -name "{{.NAME}}" -mode remove
+
+  command:
+    desc: Generate a new CLI command (task command [NAME=sync] [SIGNATURE=order:sync] [FEATURE=order])
+    cmds:
+      - go run ./cmd/scaffold -type command -name "{{.NAME}}" -signature "{{.SIGNATURE}}" -feature "{{.FEATURE}}"
+
+  console:
+    desc: Run CLI command inside running dev container (task console CMD="health:check")
+    cmds:
+      - '{{.COMPOSE_DEV}} exec app go run ./cmd/console {{.CMD}} {{.ARGS}}'
+    requires:
+      vars: [CMD]
+
+  build:
+    desc: Compile the API binary
+    cmds:
+      - go build -o bin/api ./cmd/api
+
+  test:
+    desc: Run all Go unit and integration tests
+    cmds:
+      - go test ./...
+
+  vet:
+    desc: Run go vet static analysis
+    cmds:
+      - go vet ./...
+
+  vuln:
+    desc: Scan dependencies and Go toolchain for known vulnerabilities
+    cmds:
+      - go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  fmt:
+    desc: Format all Go source files
+    cmds:
+      - gofmt -w .
+
+  tidy:
+    desc: Tidy and verify go.mod and go.sum dependencies
+    cmds:
+      - go mod tidy
+
+  junkit-update:
+    desc: Upgrade junkit to latest release
+    cmds:
+      - go get github.com/jun-develop/junkit@latest && go mod tidy
+
+  hooks:
+    desc: Configure local Git hooks for conventional commits and pre-push checks
+    cmds:
+      - git config core.hooksPath .githooks
+      - echo "Configured Git hooks to .githooks (conventional commits & pre-push)"

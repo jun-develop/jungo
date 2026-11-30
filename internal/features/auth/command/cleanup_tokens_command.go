@@ -17,8 +17,8 @@ import (
 //
 // Usage:
 //
-//	make console CMD="auth:cleanup-tokens"
-//	make console CMD="auth:cleanup-tokens" ARGS="-retention=72h"
+//	task console CMD="auth:cleanup-tokens"
+//	task console CMD="auth:cleanup-tokens" ARGS="-retention=72h"
 type CleanupTokensCommand struct {
 	authService domain.AuthService
 	cfg         *config.Config

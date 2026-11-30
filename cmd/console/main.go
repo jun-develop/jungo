@@ -2,10 +2,10 @@
 //
 // Usage:
 //
-//	make console CMD="health:check"
-//	make console CMD="db:migrate"
-//	make console CMD="health:check --verbose"   (also print app logs and executed SQL)
-//	make console CMD="health:check --debug"     (print every log, Fx events included)
+//	task console CMD="health:check"
+//	task console CMD="db:migrate"
+//	task console CMD="health:check --verbose"   (also print app logs and executed SQL)
+//	task console CMD="health:check --debug"     (print every log, Fx events included)
 package main
 
 import "jungo/internal/app"

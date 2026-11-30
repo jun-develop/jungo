@@ -36,10 +36,8 @@ type migration struct {
 	file    string
 }
 
-// Migrate applies the pending up-migrations, then (re)applies every SQL function, and returns the
-// files it applied. It keeps golang-migrate's schema_migrations table, so it and `make migrate-up`
-// can be used on the same database. Each migration runs in its own transaction; a failed one
-// changes nothing.
+// Migrate applies pending up-migrations and SQL functions transactionally,
+// sharing the schema_migrations table with `task migrate-up`.
 //
 // Usage:
 //

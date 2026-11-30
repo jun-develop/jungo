@@ -50,21 +50,22 @@ a reference for the `junkit` packages.
 | Tool | Needed for | macOS | Windows |
 |---|---|---|---|
 | **Docker Desktop** (Docker + Docker Compose) | Running the app, Postgres, and every other service — the primary, supported way to run this project | `brew install --cask docker`, or download from [docker.com](https://www.docker.com/products/docker-desktop/) | Download from [docker.com](https://www.docker.com/products/docker-desktop/) (the installer sets up the required WSL2 backend), or `winget install Docker.DockerDesktop` |
-| **[`golang-migrate`](https://github.com/golang-migrate/migrate) CLI** | `make migrate-*` — applying database migrations. It always runs from your host, pointed at the Postgres port the dev stack exposes (the prod stack exposes none) | `brew install golang-migrate` | `scoop install migrate` (needs [Scoop](https://scoop.sh) — see below) |
-| **`psql`** (PostgreSQL client) | `make migrate-up` / `make migrate-functions` / `make db-seed` — applying the SQL functions and demo seeders. Like `migrate`, it runs from your host against the exposed Postgres port | `brew install libpq && brew link --force libpq` (client only, no server) | `scoop install postgresql` (includes `psql`) |
-| **[`sqlc`](https://sqlc.dev)** | `make sqlc` — regenerating `internal/database/primary/sqlc` after you change a query, and after every `make feature` (a generated feature does not build before). Not needed just to run the app | `brew install sqlc` | Download the Windows binary from the [sqlc releases page](https://github.com/sqlc-dev/sqlc/releases) |
+| **[`go-task`](https://taskfile.dev)** (Task runner) | Running project tasks (`task app-dev`, `task migrate-up`, ...) — cross-platform Makefile replacement | `brew install go-task` | `scoop install task` (or installed automatically by `cmd/init`) |
+| **[`golang-migrate`](https://github.com/golang-migrate/migrate) CLI** | `task migrate-*` — creating/rolling back database migrations. It always runs from your host, pointed at the Postgres port the dev stack exposes | `brew install golang-migrate` | `scoop install migrate` (needs [Scoop](https://scoop.sh) — see below) |
+| **`psql`** (PostgreSQL client) | `task export-db` / manual psql queries against the exposed Postgres port | `brew install libpq && brew link --force libpq` (client only, no server) | `scoop install postgresql` (includes `psql`) |
+| **[`sqlc`](https://sqlc.dev)** | `task sqlc` — regenerating `internal/database/primary/sqlc` after you change a query, and after every `task feature` (a generated feature does not build before). Not needed just to run the app | `brew install sqlc` | Download the Windows binary from the [sqlc releases page](https://github.com/sqlc-dev/sqlc/releases) |
 | **Go 1.27.4** *(optional)* | Only if you run things outside Docker (`go build`, `go test`, `go run ./cmd/console`, ...) | `brew install go` | [go.dev/dl](https://go.dev/dl/) |
 
 Windows without [Scoop](https://scoop.sh) yet: install it first, in a regular (non-admin)
-PowerShell terminal, then run `scoop install migrate postgresql` as above.
+PowerShell terminal, then run `scoop install task migrate postgresql` as above.
 
 ```powershell
 Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
 ```
 
-Not sure everything is installed? `make app-init` (next step) re-checks whether `migrate`,
-`psql` and `sqlc` are on your `PATH` and prints the exact install command if any is missing.
+Not sure everything is installed? `task app-init` (next step) re-checks whether `docker` and `task`
+are on your `PATH` and can install `task` automatically if missing.
 
 ---
 
@@ -74,13 +75,13 @@ Not sure everything is installed? `make app-init` (next step) re-checks whether 
 no extra checkout needed.
 
 ```bash
-make app-init              # interactive: app name, db, ports — creates .env, resets .git
-make app-dev-bg            # builds and starts App + PostgreSQL, detached
-make migrate-up            # applies migrations; in development also seeds demo accounts
+task app-init              # interactive: app name, db, ports, git hooks review — creates .env, configures .git
+task app-dev-bg            # builds and starts App + PostgreSQL, detached
+task migrate-up            # applies migrations; in development also seeds demo accounts
 ```
 
 That's it. The API is now listening on `http://localhost:<API_SERVER_PORT>` (`8080` unless you
-changed it in `make app-init`).
+changed it in `task app-init`).
 
 > **⏳ The very first start takes about a minute — that's normal.**
 >
@@ -91,7 +92,7 @@ changed it in `make app-init`).
 > To see when it's ready, follow the logs:
 >
 > ```bash
-> make app-logs
+> task app-logs
 > ```
 >
 > Wait for a line containing **`server: starting`** — from then on the API responds normally.
@@ -133,7 +134,7 @@ access token under **Authentication** to call protected routes from the page wit
 
 ### Demo accounts
 
-Seeded by `make migrate-up` **only when `API_ENVIRONMENT=development`**. All use the password
+Seeded by `task migrate-up` **only when `API_ENVIRONMENT=development`**. All use the password
 `Password@123`:
 
 - `admin@jungo.com`
@@ -150,74 +151,72 @@ Their roles (seeded by `002_access.sql`):
 | `member@jungo.com` | `member` | `users:read` |
 | `user@jungo.com` | — | none: can only read and edit themself |
 
-Re-seed any time with `make db-seed` (existing rows are skipped; it refuses to run unless
+Re-seed any time with `task migrate-up` (existing rows are skipped; it refuses to run unless
 `API_ENVIRONMENT=development`). Outside development, see [First admin](#first-admin).
 
 ---
 
 ## 4. Everyday commands
 
-Run `make help` for the full list.
+Run `task --list` (or `task`) for the full list.
 
 **Running the app**
 
 | Command | What it does |
 |---|---|
-| `make app-init` | Interactively create `.env` for a fresh clone (app name, db, ports) and reset git history |
-| `make app-dev-bg` | Build and start the dev stack (App + PostgreSQL), detached |
-| `make app-dev` | Same, but attached (streams logs, Ctrl+C to stop) |
-| `make app-dev WITH=cache` | Also start Redis and enable the `cache` package |
-| `make app-dev WITH=mail` | Also start Mailpit, a local SMTP server (UI on `http://localhost:8025`) |
-| `make app-dev WITH=full` | Start every optional service (Redis, Mailpit) |
-| `make app-logs` | Follow the app container's logs |
-| `make app-dev-down` | Stop and remove the dev stack |
-| `make app-prod` / `make app-prod-bg` / `make app-prod-down` | Same as above, for the prod stack; it applies the migrations first (`migrate` service, see [Deploying to production](#deploying-to-production)) |
+| `task app-init` | Interactively create `.env` for a fresh clone (app name, db, ports) and reset git history |
+| `task app-dev-bg` | Build and start the dev stack (App + PostgreSQL), detached |
+| `task app-dev` | Same, but attached (streams logs, Ctrl+C to stop) |
+| `task app-dev WITH=cache` | Also start Redis and enable the `cache` package |
+| `task app-dev WITH=mail` | Also start Mailpit, a local SMTP server (UI on `http://localhost:8025`) |
+| `task app-dev WITH=full` | Start every optional service (Redis, Mailpit) |
+| `task app-logs` | Follow the app container's logs |
+| `task app-dev-down` | Stop and remove the dev stack |
+| `task app-prod` / `task app-prod-bg` / `task app-prod-down` | Same as above, for the prod stack; it applies the migrations first (`migrate` service, see [Deploying to production](#deploying-to-production)) |
 
 **Database**
 
 | Command | What it does |
 |---|---|
-| `make migrate-up` | Apply pending migrations + SQL functions (+ demo data in development), with the `migrate` CLI |
-| `make migrate-functions` | Re-apply every `internal/database/primary/functions/*.sql` |
-| `make migrate-down` | Roll back the last migration |
-| `make migrate-refresh` | Drop everything and re-run all migrations (**destroys data**) |
-| `make migrate-create NAME=add_x` | Scaffold a new migration |
-| `make db-seed` | Apply `internal/database/primary/seeders/*.sql` (demo data; development only) |
-| `make export-db` | Dump the running stack's database (dev or prod) to `./<DB_NAME>_<timestamp>.sql` (gitignored) |
-| `make sqlc` | Regenerate `internal/database/primary/sqlc` from `internal/database/primary/queries` |
+| `task migrate-up` | Apply pending migrations + SQL functions (+ demo data in development), pure Go cross-platform |
+| `task migrate-down` | Roll back the last migration |
+| `task migrate-refresh` | Drop everything and re-run all migrations (**destroys data**) |
+| `task migrate-create NAME=add_x` | Scaffold a new migration |
+| `task export-db` | Dump the running stack's database to `./<DB_NAME>_backup.sql` (gitignored) |
+| `task sqlc` | Regenerate `internal/database/primary/sqlc` from `internal/database/primary/queries` |
 
 **Code generation & tooling**
 
 | Command | What it does |
 |---|---|
-| `make feature NAME=product` | Generate a new feature — see [13](#13-adding-a-new-feature) |
-| `make feature-remove NAME=product` | Remove a generated feature |
-| `make command NAME=... SIGNATURE=...` | Generate a new CLI command — see [14](#14-adding-a-new-console-command) |
-| `make console CMD="health:check"` | Run a CLI command inside the running stack — see [8](#8-console-commands) |
-| `make build` | Compile the API binary to `bin/api` |
-| `make test` / `make vet` / `make fmt` / `make tidy` | Standard Go checks |
-| `make vuln` | Scan dependencies and the Go toolchain for known vulnerabilities your code calls |
-| `make junkit-update [VERSION=v0.0.8]` | Upgrade junkit to its latest release (or a given tag), then `go mod tidy` |
+| `task feature NAME=product` | Generate a new feature — see [13](#13-adding-a-new-feature) |
+| `task feature-remove NAME=product` | Remove a generated feature |
+| `task command NAME=... SIGNATURE=...` | Generate a new CLI command — see [14](#14-adding-a-new-console-command) |
+| `task console CMD="health:check"` | Run a CLI command inside the running stack — see [8](#8-console-commands) |
+| `task build` | Compile the API binary to `bin/api` |
+| `task test` / `task vet` / `task fmt` / `task tidy` | Standard Go checks |
+| `task vuln` | Scan dependencies and the Go toolchain for known vulnerabilities your code calls |
+| `task junkit-update` | Upgrade junkit to its latest release, then `go mod tidy` |
 
 ### Updating `junkit`
 
 `junkit` is fetched as a pinned dependency at build time, not mounted live — hot reload only
 watches this repo. To pick up a `junkit` change: publish a new tag in that repo, run
-`make junkit-update VERSION=vX.Y.Z`, and rebuild.
+`task junkit-update`, and rebuild.
 
 ### Deploying to production
 
-`make app-prod-bg` builds one image holding both binaries (`api`, `console`) and starts:
+`task app-prod-bg` builds one image holding both binaries (`api`, `console`) and starts:
 
 1. `postgresql` (no port published to the host);
 2. `migrate`, a one-shot container running `./console db:migrate`: it applies the migrations and
    SQL functions built into the binary, keeping golang-migrate's `schema_migrations` table (so
-   `make migrate-up` and it can be used on the same database), then exits;
+   `task migrate-up` and it can be used on the same database), then exits;
 3. `app`, once `migrate` succeeded, with `API_ENVIRONMENT=production` and `GIN_MODE=release`
    forced whatever `.env` says.
 
 No seeders run in production. Create the first admin with SQL (see [First admin](#first-admin)).
-`make app-init` also writes a release CI workflow (GitHub Actions or GitLab CI, your choice) that
+`task app-init` also writes a release CI workflow (GitHub Actions or GitLab CI, your choice) that
 builds the binaries when you push a `v*` tag.
 
 ### Renaming the Go module
@@ -230,13 +229,13 @@ new path, then run `go build ./...`.
 
 ## 5. Configuration
 
-All configuration is environment variables in `.env` (created by `make app-init`), parsed into
+All configuration is environment variables in `.env` (created by `task app-init`), parsed into
 `internal/config/config.go`'s `Config` struct via [`caarlos0/env`](https://github.com/caarlos0/env).
 `.env.example` lists every variable (optional ones commented out with their default). Highlights:
 
 | Variable | Purpose |
 |---|---|
-| `API_ENVIRONMENT` | Defaults to `production` when unset; `development` (set by `make app-init` when you choose it) enables demo seeding, random token keys, `MAIL_DRIVER=log` for password reset and the reCAPTCHA mock. The prod stack forces `production` whatever `.env` says |
+| `API_ENVIRONMENT` | Defaults to `production` when unset; `development` (set by `task app-init` when you choose it) enables demo seeding, random token keys, `MAIL_DRIVER=log` for password reset and the reCAPTCHA mock. The prod stack forces `production` whatever `.env` says |
 | `API_SERVER_PORT` | Port the API listens on (default `8080`) |
 | `DB_*` | Postgres connection + pool tuning; `DB_STATEMENT_TIMEOUT` (30s) / `DB_IDLE_IN_TX_TIMEOUT` (60s) make Postgres end a stuck query or transaction so it cannot hold a pooled connection forever |
 | `SECURITY_MAX_BODY_SIZE` | Default largest request body in bytes (2 MB); a route that needs more (e.g. the 5 MB avatar upload) declares its own limit — see [Larger request bodies](#larger-request-bodies-uploads) |
@@ -541,7 +540,7 @@ Needs email (`MAIL_*`, see [Configuration](#5-configuration)) and `AUTH_PASSWORD
 frontend page the emailed link opens. Without them `forgot-password` answers 500 ("Password reset
 is currently unavailable"); the app checks this once at startup and logs what to set. In
 development `MAIL_DRIVER=log` is enough: the email, link included, is written to the log instead of
-sent (`make app-dev WITH=mail` gives a real local SMTP server instead).
+sent (`task app-dev WITH=mail` gives a real local SMTP server instead).
 
 ```bash
 # 1. Request a link. Same answer whether or not the email is registered.
@@ -569,7 +568,7 @@ curl -X POST http://localhost:<API_SERVER_PORT>/api/v1/auth/reset-password \
 <a id="authentication-configuration"></a>
 ### Configuration
 
-`make app-init` generates the three secrets. Everything else has sensible defaults.
+`task app-init` generates the three secrets. Everything else has sensible defaults.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -593,7 +592,7 @@ curl -X POST http://localhost:<API_SERVER_PORT>/api/v1/auth/reset-password \
 
 - **First user**: seeded in development (see [Demo accounts](#demo-accounts)); elsewhere see
   [First admin](#first-admin).
-- **Cleanup**: run `make console CMD="auth:cleanup-tokens"` daily (cron) to delete old tokens
+- **Cleanup**: run `task console CMD="auth:cleanup-tokens"` daily (cron) to delete old tokens
   (password reset tokens included). It deletes in batches of 5000, so it never locks
   `auth_tokens` for long.
 - **Leaked key**: replace both `AUTH_TOKEN_*` keys and restart — every user must log in again.
@@ -677,9 +676,9 @@ Adding a permission:
 
 1. In the feature that checks it: add the const and a `Permissions` entry in its
    `domain/permission.go`, and its i18n names (`permission.<resource>.<action>`, and
-   `permission_group.<group>` for a new group) in its `module.go`. `make feature` generates all of
+   `permission_group.<group>` for a new group) in its `module.go`. `task feature` generates all of
    this for the CRUD permissions.
-2. Insert the row and grant it to super_admin in a new migration (`make feature` puts the CRUD
+2. Insert the row and grant it to super_admin in a new migration (`task feature` puts the CRUD
    ones in the feature's table migration, and their `DELETE` in its down migration):
 
    ```sql
@@ -736,10 +735,10 @@ cache, services, ...) as the API server, without going through HTTP. CRUD belong
 to a command.
 
 ```bash
-make console CMD="health:check"
-make console CMD="db:migrate"
-make console CMD="auth:cleanup-tokens" ARGS="-retention=72h"
-make console CMD="audit:cleanup-logs"
+task console CMD="health:check"
+task console CMD="db:migrate"
+task console CMD="auth:cleanup-tokens" ARGS="-retention=72h"
+task console CMD="audit:cleanup-logs"
 ```
 
 `go run ./cmd/console <command>` also works on the host, but nothing loads `.env` there: export the
@@ -750,8 +749,8 @@ errors still print. Add `--verbose` to also print app logs and the SQL that ran,
 print everything (Fx wiring included):
 
 ```bash
-make console CMD="health:check --verbose"
-make console CMD="health:check --debug"
+task console CMD="health:check --verbose"
+task console CMD="health:check --debug"
 ```
 
 Running with no command lists every registered signature. To write your own, see
@@ -789,7 +788,7 @@ jungo/
 ├── cmd/
 │   ├── api/             HTTP API entrypoint (main.go)
 │   ├── console/         CLI commands entrypoint — see 8
-│   └── scaffold/        code generator behind `make feature` / `make command`
+│   └── scaffold/        code generator behind `task feature` / `task command`
 ├── internal/
 │   ├── app/             Fx composition root (fx.go, app.go)
 │   ├── common/          shared by every feature: actor (the request's user + permissions)
@@ -878,11 +877,11 @@ internal/features/user/
 
 Optional folders: `command/` (background console commands), `infrastructure/` (code that talks to
 a cache or an outside service, e.g. `auth`'s `SessionCache`), `router/private/` (service-to-service
-routes). `make feature` doesn't generate them; add them when needed.
+routes). `task feature` doesn't generate them; add them when needed.
 
 ### Conventions every feature follows
 
-The rules below are what makes features look alike; `make feature` generates code that follows
+The rules below are what makes features look alike; `task feature` generates code that follows
 them, and review checks them.
 
 - **Layers**: `domain` imports no Gin, sqlc or Fx. Repositories map sqlc rows to domain types, so
@@ -975,9 +974,9 @@ engine; `cmd/scaffold/templates.go` holds this app's templates, which follow the
 [conventions](#conventions-every-feature-follows) above):
 
 ```bash
-make feature NAME=product              # or: TABLE=custom_table_name to override the default "products"
-make sqlc                              # generates sqlc/product.sql.go — the feature does not build before
-make migrate-up                        # creates the table and products:read/create/update/delete,
+task feature NAME=product              # or: TABLE=custom_table_name to override the default "products"
+task sqlc                              # generates sqlc/product.sql.go — the feature does not build before
+task migrate-up                        # creates the table and products:read/create/update/delete,
                                        # granted to super_admin (the app refuses to start without them)
 go build ./... && go test ./internal/features/product/...
 ```
@@ -988,7 +987,7 @@ package names and permission codes, which the database checks against `^[a-z_]+:
 This creates:
 
 - a migration (up/down) for the table and its permissions,
-- `internal/database/primary/queries/product.sql`, for `make sqlc` to generate the Go code from,
+- `internal/database/primary/queries/product.sql`, for `task sqlc` to generate the Go code from,
 - the full `domain/repository/service/dto/handler/router/module` layer set for a generic
   `name + status` entity (status is `"active"` / `"inactive"` in the API, as for users), with a
   service test,
@@ -998,8 +997,8 @@ This creates:
 then registers `product.Module` into `internal/app/fx.go` automatically. Adjust the generated
 columns/fields to fit your actual domain, same as you'd hand-edit anything else.
 
-`make feature-remove NAME=product` reverses everything *except* the migration files — dropping a
-table is destructive, so that step is left for you to confirm explicitly (`make migrate-down`
+`task feature-remove NAME=product` reverses everything *except* the migration files — dropping a
+table is destructive, so that step is left for you to confirm explicitly (`task migrate-down`
 drops the table and its permissions, with their role grants; then delete the files).
 
 ### Option B — copy `user` by hand
@@ -1007,9 +1006,9 @@ drops the table and its permissions, with their role grants; then delete the fil
 When the generic template doesn't fit:
 
 1. Copy the `user` directory structure, renaming `user` → your feature name throughout.
-2. Add a migration: `make migrate-create NAME=add_<feature>_table`, then `make migrate-up`.
+2. Add a migration: `task migrate-create NAME=add_<feature>_table`, then `task migrate-up`.
 3. Write the SQL in `internal/database/primary/queries/<feature>.sql` (sqlc-annotated) and run
-   `make sqlc`.
+   `task sqlc`.
 4. Wire the feature's `Module` into `internal/app/fx.go` next to `user.Module`.
 5. If your routes need protecting, see below.
 
@@ -1088,8 +1087,8 @@ helpers a command's `Run` prints through.
 ### Quickest: generate it
 
 ```bash
-make command NAME=purge_uploads SIGNATURE=storage:purge                  # global command
-make command NAME=send_digest SIGNATURE=user:send-digest FEATURE=user    # feature-scoped command
+task command NAME=purge_uploads SIGNATURE=storage:purge                  # global command
+task command NAME=send_digest SIGNATURE=user:send-digest FEATURE=user    # feature-scoped command
 ```
 
 `NAME` is snake_case (lowercase letters, digits, underscores). The target `module.go` must keep
@@ -1380,7 +1379,7 @@ cannot be given the wrong one — the compiler refuses. For a second PostgreSQL 
    in `analytics.New` (env vars become `ANALYTICS_DB_HOST`, ...).
 3. `sqlc.yaml`: add a `name: "analytics"` entry pointing at `internal/database/analytics/...`.
 4. `internal/app/fx.go`: add `analytics.Module` next to `primary.Module`.
-5. `Makefile`: add `ANALYTICS_DSN` / `ANALYTICS_DIR` and the matching `migrate-*` targets.
+5. `Taskfile.yml`: add `ANALYTICS_DSN` / `ANALYTICS_DIR` and the matching `migrate-*` tasks.
 6. Ping it from `health:check`; add the `ANALYTICS_*` variables to `.env.example` and `deploy/`.
 7. Repositories that use it declare `db *analytics.DB` and call `r.db.Queries(ctx)`.
 

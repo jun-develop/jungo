@@ -14,7 +14,7 @@ import (
 //
 // Usage:
 //
-//	make console CMD="db:migrate"
+//	task console CMD="db:migrate"
 type MigrateCommand struct {
 	db *primary.DB
 }

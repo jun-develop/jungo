@@ -13,7 +13,7 @@ import (
 //
 // Usage:
 //
-//	make console CMD="health:check"
+//	task console CMD="health:check"
 type HealthCheckCommand struct {
 	db *primary.DB
 }

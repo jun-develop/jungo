@@ -71,7 +71,7 @@ var Module = fx.Module("auth",
 	),
 
 	// =============================================================================
-	// COMMANDS (make command ... FEATURE=auth inserts here; keep this marker)
+	// COMMANDS (task command ... FEATURE=auth inserts here; keep this marker)
 	// =============================================================================
 	fx.Provide(
 		fx.Annotate(

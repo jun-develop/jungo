@@ -14,7 +14,7 @@ import (
 //
 // Usage:
 //
-//	make console CMD="audit:cleanup-logs"
+//	task console CMD="audit:cleanup-logs"
 type CleanupLogsCommand struct {
 	auditService domain.AuditService
 }

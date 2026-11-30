@@ -1,0 +1,38 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - run: go test ./...
+
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: arm64
+        run: |
+          mkdir -p dist/internal/database/primary dist/storage/uploads dist/storage/logs
+          go build -ldflags="-s -w" -o dist/api ./cmd/api
+          go build -ldflags="-s -w" -o dist/console ./cmd/console
+          cp -r internal/database/primary/migrations internal/database/primary/functions dist/internal/database/primary/
+          cp .env.example dist/
+          tar -czf jungo-${GITHUB_REF_NAME}-linux-arm64.tar.gz -C dist .
+          cp dist/api api-linux-arm64
+          cp dist/console console-linux-arm64
+
+      - run: gh release create "$GITHUB_REF_NAME" jungo-*.tar.gz api-linux-arm64 console-linux-arm64 --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

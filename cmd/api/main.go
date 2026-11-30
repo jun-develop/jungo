@@ -2,7 +2,7 @@
 //
 // Usage:
 //
-//	make app-dev
+//	task app-dev
 package main
 
 import "jungo/internal/app"

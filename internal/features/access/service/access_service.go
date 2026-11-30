@@ -78,7 +78,7 @@ func (s *AccessService) CheckPermissions(ctx context.Context) error {
 	}
 
 	if len(missing) > 0 {
-		return fmt.Errorf("permissions used by the code are missing from the database (run the migrations: make migrate-up, or the console's db:migrate): %s", strings.Join(missing, ", "))
+		return fmt.Errorf("permissions used by the code are missing from the database (run the migrations: task migrate-up, or the console's db:migrate): %s", strings.Join(missing, ", "))
 	}
 
 	return nil

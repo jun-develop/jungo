@@ -1,0 +1,64 @@
+#!/bin/sh
+# Conventional Commits verification hook
+
+COMMIT_MSG_FILE="$1"
+
+if [ -z "$COMMIT_MSG_FILE" ] || [ ! -f "$COMMIT_MSG_FILE" ]; then
+    echo "commit-msg hook: missing commit message file" >&2
+    exit 1
+fi
+
+FIRST_LINE=$(head -n 1 "$COMMIT_MSG_FILE" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+
+# Skip automatic commits
+case "$FIRST_LINE" in
+    Merge*|"Fixup!"*|"Squash!"*|"fixup!"*|"squash!"*|"Revert \""*)
+        exit 0
+        ;;
+esac
+
+# Reject empty commit message
+if [ -z "$FIRST_LINE" ]; then
+    printf "\033[31m✖ Commit message cannot be empty!\033[0m\n" >&2
+    exit 1
+fi
+
+# Conventional commits pattern:
+# Format: <type>(<scope>): <subject> OR <type>: <subject>
+# Allowed types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert
+PATTERN='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9_/-]+\))?!?: [^[:space:]].{7,}$'
+
+if ! echo "$FIRST_LINE" | grep -Eq "$PATTERN"; then
+    printf "\033[31m✖ Invalid commit message format!\033[0m\n\n" >&2
+    printf "  Your commit message was:\n" >&2
+    printf "  \033[33m%s\033[0m\n\n" "$FIRST_LINE" >&2
+    printf "\033[36mConventional Commits format is required:\033[0m\n" >&2
+    printf "  <type>(<scope>): <subject>\n\n" >&2
+    printf "Allowed types:\n" >&2
+    printf "  feat     A new feature\n" >&2
+    printf "  fix      A bug fix\n" >&2
+    printf "  docs     Documentation changes\n" >&2
+    printf "  style    Code style changes (formatting, etc)\n" >&2
+    printf "  refactor Code refactoring without changing behavior\n" >&2
+    printf "  perf     Performance improvements\n" >&2
+    printf "  test     Adding or updating tests\n" >&2
+    printf "  build    Build system or dependency updates\n" >&2
+    printf "  ci       CI/CD configuration changes\n" >&2
+    printf "  chore    Maintenance and tooling tasks\n" >&2
+    printf "  revert   Reverting a previous commit\n\n" >&2
+    printf "Examples:\n" >&2
+    printf "  \033[32mfeat(auth): implement oauth2 google login\033[0m\n" >&2
+    printf "  \033[32mfix(user): validate email domain before registration\033[0m\n" >&2
+    printf "  \033[32mdocs(readme): update deployment instructions for task\033[0m\n\n" >&2
+    exit 1
+fi
+
+# Reject trailing period
+case "$FIRST_LINE" in
+    *.)
+        printf "\033[31m✖ Commit message must not end with a period (.)\033[0m\n" >&2
+        exit 1
+        ;;
+esac
+
+exit 0

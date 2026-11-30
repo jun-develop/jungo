@@ -2,10 +2,10 @@
 //
 // Usage:
 //
-//	make feature NAME=product
-//	make feature-remove NAME=product
-//	make command NAME=sync_orders SIGNATURE=order:sync
-//	make command NAME=send_digest SIGNATURE=user:send-digest FEATURE=user
+//	task feature [NAME=product]
+//	task feature-remove [NAME=product]
+//	task command [NAME=sync_orders] [SIGNATURE=order:sync]
+//	task command [NAME=send_digest] [SIGNATURE=user:send-digest] [FEATURE=user]
 package main
 
 import (
@@ -39,10 +39,10 @@ var commandNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
 func main() {
 	kind := flag.String("type", "feature", "\"feature\" or \"command\"")
-	name := flag.String("name", "", "Name in snake_case (required)")
+	name := flag.String("name", "", "Name in snake_case (optional in interactive mode)")
 	mode := flag.String("mode", "create", "\"create\" or \"remove\" (feature only)")
 	table := flag.String("table", "", "Override the generated table name (feature only, default: \"<name>s\")")
-	signature := flag.String("signature", "", "CLI signature, e.g. \"order:sync\" (command only, required)")
+	signature := flag.String("signature", "", "CLI signature, e.g. \"order:sync\" (command only)")
 	feature := flag.String("feature", "", "Attach the command to this existing feature instead of internal/console/commands (command only)")
 	flag.Parse()
 
@@ -59,7 +59,15 @@ func main() {
 // runFeatureScaffold validates the feature name and dispatches to create or remove.
 func runFeatureScaffold(name, mode, table string) {
 	if name == "" {
-		console.Fatalf("feature name is required. Usage: make feature NAME=<feature_name>")
+		promptMsg := "What is the feature name? (snake_case, e.g. product, order)"
+		if mode == "remove" {
+			promptMsg = "Feature name to remove (e.g. product)"
+		}
+		ans, err := console.Prompt(promptMsg, "")
+		if err != nil || strings.TrimSpace(ans) == "" {
+			console.Fatalf("feature name is required. Usage: task feature NAME=<feature_name>")
+		}
+		name = strings.TrimSpace(ans)
 	}
 
 	if !featureNamePattern.MatchString(name) || token.IsKeyword(name) {
@@ -95,7 +103,7 @@ func runCreate(data scaffold.FeatureData, importPath, moduleLine string) {
 		console.Fatalf("compute next migration sequence: %v", err)
 	}
 
-	console.Infof("Generating feature %q (table %q, migration %s)...", data.Name, data.Table, seq)
+	console.Info("Generating feature %q (table %q, migration %s)...", data.Name, data.Table, seq)
 
 	cfg := scaffold.GenerateOptions{
 		Data:       data,
@@ -110,10 +118,20 @@ func runCreate(data scaffold.FeatureData, importPath, moduleLine string) {
 		console.Fatalf("generate feature %q: %v", data.Name, err)
 	}
 
-	console.Successf("Feature %q generated in %s", data.Name, featureDir)
-	console.Infof("Next: make sqlc         (generates internal/database/primary/sqlc/%s.sql.go; the feature does not build before)", data.Name)
-	console.Infof("Then: make migrate-up   (creates the %s table and its %s:* permissions, granted to super_admin)", data.Table, data.Plural)
-	console.Infof("Then: go build ./... && go test ./internal/features/%s/...", data.Name)
+	console.Success("Feature %q generated successfully!", data.Name)
+	console.Box("GENERATED ASSETS", []string{
+		fmt.Sprintf("Feature Dir : %s", featureDir),
+		fmt.Sprintf("Table       : %s", data.Table),
+		fmt.Sprintf("Migration   : %s_%s.up.sql", seq, data.Table),
+		fmt.Sprintf("Queries     : %s/%s.sql", queriesDir, data.Name),
+		fmt.Sprintf("Registered  : %s", fxFile),
+	})
+
+	fmt.Println()
+	fmt.Printf("Next steps:\n")
+	fmt.Printf("  1. task sqlc         › Generate repository code (internal/database/primary/sqlc/%s.sql.go)\n", data.Name)
+	fmt.Printf("  2. task migrate-up   › Create the %s table and %s:* permissions\n", data.Table, data.Plural)
+	fmt.Printf("  3. task test         › Run test suite (go test ./internal/features/%s/...)\n\n", data.Name)
 }
 
 // runRemove deletes a feature's files and unregisters its module from fx.go.
@@ -123,8 +141,17 @@ func runCreate(data scaffold.FeatureData, importPath, moduleLine string) {
 // 3. Format the code
 // 4. Print success message
 func runRemove(data scaffold.FeatureData, importPath, moduleLine string) {
+	featureDir := filepath.Join(featuresDir, data.Name)
+
+	console.Warn("You are about to permanently delete feature %q and all its files (%s).", data.Name, featureDir)
+	confirm, err := console.Confirm("Are you sure you want to proceed?", false)
+	if err != nil || !confirm {
+		console.Info("Feature removal cancelled. No files were modified.")
+		return
+	}
+
 	cfg := scaffold.RemoveOptions{
-		Dirs: []string{filepath.Join(featuresDir, data.Name)},
+		Dirs: []string{featureDir},
 		ExtraFiles: []string{
 			filepath.Join(sqlcDir, data.Name+".sql.go"),
 			filepath.Join(queriesDir, data.Name+".sql"),
@@ -148,9 +175,11 @@ func runRemove(data scaffold.FeatureData, importPath, moduleLine string) {
 		}
 	}
 
-	console.Warnf("Dropping a table is destructive, so finish the database cleanup by hand:")
-	console.Infof("1. make migrate-down            — rolls back the last migration, dropping the %q table and its permissions from your database", data.Table)
-	console.Infof("2. rm %s   — deletes the now-orphaned migration files", strings.Join(migrationFiles, " "))
-	console.Infof("3. make sqlc                     — regenerates internal/database/primary/sqlc so %q is removed from models.go", data.Model)
-	console.Successf("Feature %q removed", data.Name)
+	console.Success("Feature %q removed from %s", data.Name, fxFile)
+	console.Box("REMAINING DATABASE CLEANUP", []string{
+		"1. task migrate-down  › Roll back the migration to drop the table",
+		fmt.Sprintf("2. rm %s", strings.Join(migrationFiles, " ")),
+		"3. task sqlc          › Regenerate models to remove struct",
+	})
+	fmt.Println()
 }

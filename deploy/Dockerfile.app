@@ -12,7 +12,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 
 # =============================================================================
-# dev — hot-reload via Air (make app-dev)
+# dev — hot-reload via Air (task app-dev)
 # =============================================================================
 FROM base AS dev
 ARG TARGETARCH

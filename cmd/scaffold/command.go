@@ -21,7 +21,11 @@ const (
 // runCommandScaffold generates and registers a CLI command (global or feature-scoped).
 func runCommandScaffold(name, signature, featureName string) {
 	if name == "" {
-		console.Fatalf("command name is required. Usage: make command NAME=<name> SIGNATURE=<cli:signature>")
+		ans, err := console.Prompt("What is the command name? (snake_case, e.g. sync_orders)", "")
+		if err != nil || strings.TrimSpace(ans) == "" {
+			console.Fatalf("command name is required. Usage: task command NAME=<name> SIGNATURE=<cli:signature>")
+		}
+		name = strings.TrimSpace(ans)
 	}
 
 	if !commandNamePattern.MatchString(name) || token.IsKeyword(name) {
@@ -29,7 +33,12 @@ func runCommandScaffold(name, signature, featureName string) {
 	}
 
 	if signature == "" {
-		console.Fatalf("-signature is required, e.g. -signature %q", strings.ReplaceAll(name, "_", ":"))
+		defSig := strings.ReplaceAll(name, "_", ":")
+		ans, _ := console.Prompt("CLI command signature", defSig)
+		signature = strings.TrimSpace(ans)
+		if signature == "" {
+			signature = defSig
+		}
 	}
 
 	pascal := scaffold.NewFeatureData(name, moduleName, "").Pascal
@@ -59,15 +68,22 @@ func runGlobalCommand(name, pascal, signature string) {
 		console.Fatalf("generate command %q: %v", name, err)
 	}
 
-	console.Successf("Command %q generated in %s", signature, filePath)
-	console.Infof("Run it with: make console CMD=%q", signature)
+	console.Success("Command %q generated successfully!", signature)
+	console.Box("GENERATED CLI COMMAND", []string{
+		fmt.Sprintf("Signature : %s", signature),
+		fmt.Sprintf("File      : %s", filePath),
+		fmt.Sprintf("Registered: %s", globalCmdFile),
+	})
+	fmt.Println()
+	fmt.Printf("Run it with:\n")
+	fmt.Printf("  task console CMD=%q\n\n", signature)
 }
 
 // runFeatureCommand creates and registers a feature-scoped CLI command.
 func runFeatureCommand(featureName, name, pascal, signature string) {
 	featureDir := filepath.Join(featuresDir, featureName)
 	if _, err := os.Stat(featureDir); err != nil {
-		console.Fatalf("feature %q not found at %s — scaffold it first with: make feature NAME=%s", featureName, featureDir, featureName)
+		console.Fatalf("feature %q not found at %s — scaffold it first with: task feature NAME=%s", featureName, featureDir, featureName)
 	}
 
 	filePath := filepath.Join(featureDir, "command", name+"_command.go")
@@ -91,23 +107,32 @@ func runFeatureCommand(featureName, name, pascal, signature string) {
 		console.Fatalf("generate command %q: %v", name, err)
 	}
 
-	console.Successf("Command %q generated in %s", signature, filePath)
-	console.Infof("Run it with: make console CMD=%q", signature)
+	console.Success("Command %q generated in feature %q!", signature, featureName)
+	console.Box("GENERATED CLI COMMAND", []string{
+		fmt.Sprintf("Feature   : %s", featureName),
+		fmt.Sprintf("Signature : %s", signature),
+		fmt.Sprintf("File      : %s", filePath),
+		fmt.Sprintf("Registered: %s", moduleFile),
+	})
+	fmt.Println()
+	fmt.Printf("Run it with:\n")
+	fmt.Printf("  task console CMD=%q\n\n", signature)
 }
 
 const commandStubTmpl = `package {{.Package}}
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/jun-develop/junkit/console"
 )
 
-// {{.Pascal}}Command implements console.Command.
+// {{.Pascal}}Command implements the "{{.Signature}}" CLI command.
 //
 // Usage:
 //
-//	make console CMD="{{.Signature}}"
+//	task console CMD="{{.Signature}}"
 type {{.Pascal}}Command struct{}
 
 // New{{.Pascal}}Command creates a {{.Pascal}}Command.
@@ -122,7 +147,10 @@ func (c *{{.Pascal}}Command) Signature() string {
 
 // Run implements console.Command.
 func (c *{{.Pascal}}Command) Run(ctx context.Context, args []string) error {
-	console.Infof("TODO: implement {{.Signature}}")
+	console.Infof("Running {{.Signature}}...")
+	// TODO: implement command logic
+
+	console.Successf("{{.Signature}} finished successfully")
 	return nil
 }
 `

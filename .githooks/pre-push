@@ -1,0 +1,17 @@
+#!/bin/sh
+# Pre-push verification hook: ensures static analysis and tests pass before pushing
+
+printf "\033[36m› Running pre-push checks (go vet & go test)...\033[0m\n"
+
+if ! go vet ./...; then
+    printf "\033[31m✖ 'go vet' failed. Fix static analysis issues before pushing.\033[0m\n" >&2
+    exit 1
+fi
+
+if ! go test ./...; then
+    printf "\033[31m✖ 'go test' failed. Fix failing tests before pushing.\033[0m\n" >&2
+    exit 1
+fi
+
+printf "\033[32m✔ Pre-push checks passed successfully.\033[0m\n"
+exit 0

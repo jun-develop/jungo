@@ -39,7 +39,6 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
       POSTGRES_DB: ${DB_NAME:-jungo}
       PGPORT: ${DB_PORT:-5432}
-    # Bound to localhost: reachable by `make migrate-up` and local tools, not by the network.
     ports:
       - "127.0.0.1:${DB_PORT:-5432}:${DB_PORT:-5432}"
     volumes:
@@ -56,7 +55,7 @@ services:
           memory: 512M
           cpus: "0.50"
 
-  # Enable with: make app-dev WITH=cache
+  # Enable with: task app-dev WITH=cache
   redis:
     image: redis:7-alpine
     profiles: ["cache", "full"]
@@ -75,7 +74,7 @@ services:
           memory: 256M
           cpus: "0.25"
 
-  # Enable with: make app-dev WITH=mail. A local SMTP server (MAIL_DRIVER=smtp, MAIL_SMTP_HOST=mailpit,
+  # Enable with: task app-dev WITH=mail. A local SMTP server (MAIL_DRIVER=smtp, MAIL_SMTP_HOST=mailpit,
   # MAIL_SMTP_PORT=1025, MAIL_SMTP_ALLOW_PLAINTEXT=true: Mailpit has no TLS); read the emails at http://localhost:8025.
   mailpit:
     image: axllent/mailpit

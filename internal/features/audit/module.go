@@ -54,7 +54,7 @@ var Module = fx.Module("audit",
 	),
 
 	// =============================================================================
-	// COMMANDS (make command ... FEATURE=audit inserts here; keep this marker)
+	// COMMANDS (task command ... FEATURE=audit inserts here; keep this marker)
 	// =============================================================================
 	fx.Provide(
 		fx.Annotate(

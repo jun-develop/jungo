@@ -1007,7 +1007,7 @@ var Module = fx.Module("{{.Name}}",
 	),
 
 	// =============================================================================
-	// COMMANDS (make command ... FEATURE={{.Name}} inserts here; keep this marker)
+	// COMMANDS (task command ... FEATURE={{.Name}} inserts here; keep this marker)
 	// =============================================================================
 
 	fx.Invoke(registerTranslations),
