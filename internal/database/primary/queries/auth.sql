@@ -31,8 +31,7 @@ FROM f_auth_refresh_session(
 ) AS s(status, family_uuid, user_uuid);
 
 -- name: GetSessionByHash :one
--- Token hash -> its session: user, permissions and latest token pair, in one query.
--- type 1 = access, 2 = refresh; users.status 1 = active.
+-- Returns the session (user, permissions, and latest access/refresh token pair) for a token hash.
 WITH token AS (
     SELECT t.family_uuid, t.user_id FROM auth_tokens t WHERE t.hash = sqlc.arg(hash)
 ),
@@ -108,8 +107,7 @@ revoked AS (
 SELECT family_uuid FROM token;
 
 -- name: RevokeAllByHash :one
--- Revokes every session of the token's owner. No row means the token does not exist or its user
--- was deleted.
+-- Revokes every session of the token's owner. No row means the token does not exist or its user was deleted.
 WITH token AS (
     SELECT t.user_id FROM auth_tokens t
     JOIN users u ON u.id = t.user_id AND u.deleted_at IS NULL
@@ -140,9 +138,7 @@ WHERE user_id = $1 AND type = 2 AND revoked_at IS NULL AND expires_at > now()
 ORDER BY created_at DESC;
 
 -- name: CleanupTokens :execrows
--- Deletes up to batch_size tokens expired or revoked before "before"; run until fewer are deleted.
--- Keeps a live session's first row and latest access token (GetSessionByHash reads them), and
--- unexpired exchanged refresh tokens (reuse detection).
+-- Batch-deletes expired/revoked tokens older than "before", preserving active sessions and refresh reuse detection.
 WITH live AS (
     SELECT DISTINCT l.family_uuid FROM auth_tokens l
     WHERE l.revoked_at IS NULL AND l.expires_at > now()
@@ -184,8 +180,7 @@ DELETE FROM password_reset_tokens
 WHERE expires_at < sqlc.arg(before) OR (used_at IS NOT NULL AND used_at < sqlc.arg(before));
 
 -- name: RevokeUserSession :execrows
--- Revokes the session family_uuid if it is one of user_id's active sessions (as ListActiveSessions
--- lists them); no row means it is not theirs, does not exist or has already ended.
+-- Revokes an active session owned by user_id; returns 0 rows if not found, not owned, or already ended.
 UPDATE auth_tokens t
 SET revoked_at = now(), revoked_reason = sqlc.arg(reason)
 WHERE t.family_uuid = sqlc.arg(family_uuid) AND t.revoked_at IS NULL

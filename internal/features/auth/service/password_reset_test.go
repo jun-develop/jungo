@@ -191,8 +191,14 @@ func TestAuthService_ForgotPassword_UnknownAndInactiveEmailsLookTheSame(t *testi
 		name  string
 		users *fakeUserProvider
 	}{
-		{"unknown email", unknownUsers()},
-		{"inactive user", usersWith(inactive)},
+		{
+			name:  "unknown email",
+			users: unknownUsers(),
+		},
+		{
+			name:  "inactive user",
+			users: usersWith(inactive),
+		},
 	}
 
 	for _, tt := range tests {
@@ -315,8 +321,16 @@ func TestAuthService_ForgotPassword_LogsBackgroundSendFailures(t *testing.T) {
 		storeErr error
 		wantMail bool
 	}{
-		{name: "reset token cannot be stored", storeErr: errDB, wantMail: false},
-		{name: "mailer fails", mailErr: errors.New("smtp down"), wantMail: true},
+		{
+			name:     "reset token cannot be stored",
+			storeErr: errDB,
+			wantMail: false,
+		},
+		{
+			name:     "mailer fails",
+			mailErr:  errors.New("smtp down"),
+			wantMail: true,
+		},
 	}
 
 	for _, tt := range tests {

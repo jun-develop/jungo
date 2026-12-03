@@ -33,8 +33,7 @@ type Versioned interface {
 	Version() string
 }
 
-// BodyLimit raises the request body limit (SECURITY_MAX_BODY_SIZE) for one route, e.g. an upload.
-// Path is relative to the group Register receives, exactly as passed to group.POST/PUT/...
+// BodyLimit overrides the max request body size for a route (Path is relative to the feature's group).
 type BodyLimit struct {
 	Method   string
 	Path     string
@@ -46,8 +45,7 @@ type BodyLimited interface {
 	BodyLimits() []BodyLimit
 }
 
-// Documented is implemented by every Routes: it describes each of its routes for the API docs.
-// Like BodyLimit, a Route's Path is relative to the group Register receives.
+// Documented is implemented by Routes to provide API docs (paths are relative to the feature's group).
 type Documented interface {
 	Docs() []apidoc.Route
 }
@@ -69,18 +67,13 @@ type Params struct {
 	Responder     response.Responder
 	Guard         *policy.Guard
 	AuthErrors    policy.AuthErrors
-	// Permissions are every permission code the features declare, the PermissionCode enum of the docs.
-	Permissions []string `group:"permissions"`
+	Permissions   []string `group:"permissions"`
 }
 
-// RegisterAll sets up global middlewares, system routes, and feature routes. It fails when a
-// BodyLimit or doc names a route that was never registered, so a typo cannot go unnoticed, and when
-// a route under /api is not wrapped by Guard or not documented, so a new route cannot ship without
-// a policy or docs. In development it serves the API docs at /docs.
+// RegisterAll mounts middlewares and routes, validates Guard policies and docs, and serves /docs in dev.
 func RegisterAll(p Params) error {
 	registerUploads(p)
 
-	// Filled while routes register below; Payload only reads it per request, after startup.
 	bodyLimits := make(map[string]int64)
 	docs := make(map[string]apidoc.Route)
 	registerGlobalMiddlewares(p, bodyLimits)
@@ -109,18 +102,16 @@ func RegisterAll(p Params) error {
 	return nil
 }
 
-// registerUploads serves uploaded files. Registered before the global middlewares, they skip gzip
-// (images are already compressed), the access log and body parsing, but keep the security headers
-// (nosniff matters for user files) and panic recovery.
+// registerUploads serves /uploads before global middlewares (skips gzip/body parsing, keeps security headers and recover).
 func registerUploads(p Params) {
 	uploads := p.Router.Group("/uploads",
-		// Cross-origin: uploaded images are embedded by the frontend, which may be on another site.
 		middleware.Security(middleware.SecurityOptions{
 			ForceHSTS:                 p.Config.Security.ForceHSTS,
 			CrossOriginResourcePolicy: "cross-origin",
 		}),
 		middleware.Recover(middleware.RecoverOptions{}, p.HTTPLogger, p.Notifier, p.Responder),
 	)
+
 	uploads.Static("/", p.Config.StoragePath("uploads"))
 }
 
@@ -131,16 +122,17 @@ func registerSystemRoutes(p Params) {
 	p.Router.NoRoute(func(ctx *gin.Context) {
 		p.Responder.Send(ctx, http.StatusNotFound, "api_not_found")
 	})
+
 	p.Router.NoMethod(func(ctx *gin.Context) {
 		p.Responder.Send(ctx, http.StatusMethodNotAllowed, "method_not_allowed")
 	})
+
 	p.Router.GET("/health", func(ctx *gin.Context) {
 		p.Responder.Send(ctx, http.StatusOK, "app_running")
 	})
 }
 
-// registerFeatureRoutes registers every feature's routes under /api, or /api/<version>, and
-// records their body limits and docs.
+// registerFeatureRoutes mounts feature routes under /api (or /api/<version>) and collects their body limits and docs.
 func registerFeatureRoutes(p Params, bodyLimits map[string]int64, docs map[string]apidoc.Route) {
 	api := p.Router.Group(apiPrefix)
 	versionGroups := make(map[string]*gin.RouterGroup)
@@ -176,10 +168,7 @@ func registerFeatureRoutes(p Params, bodyLimits map[string]int64, docs map[strin
 	}
 }
 
-// verifyRoutes checks every /api route is wrapped by Guard and documented, and every body limit and
-// doc names a route. It returns the documented operations of the public API, each with the errors the
-// middlewares in front of it can answer; internal routes are left out, as no client of the docs calls
-// them.
+// verifyRoutes ensures every /api route has a Guard policy and docs, checks for orphan entries, and returns public API ops.
 func verifyRoutes(p Params, bodyLimits map[string]int64, docs map[string]apidoc.Route) ([]apidoc.Operation, error) {
 	registered := make(map[string]bool)
 	var ops []apidoc.Operation
@@ -225,11 +214,13 @@ func verifyRoutes(p Params, bodyLimits map[string]int64, docs map[string]apidoc.
 	return ops, nil
 }
 
-// middlewareErrors returns the errors the global middlewares, the path patterns and the route's Guard
-// policy can answer before or around its handler.
+// middlewareErrors returns errors that middlewares and Guard may return before the handler runs.
 func middlewareErrors(p Params, routePath string, doc apidoc.Route, pol policy.Policy) []*response.AppError {
-	// Banner is listed even when off here: the docs are built in development, the API runs elsewhere.
-	errs := []*response.AppError{middleware.ErrTooManyRequests, middleware.ErrAccessDenied, response.ErrInternalServer}
+	errs := []*response.AppError{
+		middleware.ErrTooManyRequests,
+		middleware.ErrAccessDenied,
+		response.ErrInternalServer,
+	}
 
 	if doc.Body != nil {
 		errs = append(errs, middleware.ErrBodyTooLarge, middleware.ErrInvalidBody)
@@ -283,8 +274,7 @@ func docSecurity(p policy.Policy) apidoc.Security {
 	}
 }
 
-// registerGlobalMiddlewares attaches global middlewares to the router. Banner and Limiter run before
-// Payload, so a banned or rate-limited client never makes the server read its body.
+// registerGlobalMiddlewares attaches global middlewares (Banner/Limiter run before Payload to reject early).
 func registerGlobalMiddlewares(p Params, bodyLimits map[string]int64) {
 	cfg := p.Config
 	debug := middleware.TracerDebugOptions{

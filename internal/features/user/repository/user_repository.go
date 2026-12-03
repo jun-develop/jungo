@@ -81,7 +81,10 @@ func (r *UserRepository) GetCredentialsByEmail(ctx context.Context, email string
 
 // UpdatePassword implements domain.UserRepository.
 func (r *UserRepository) UpdatePassword(ctx context.Context, id int64, passwordHash string) error {
-	n, err := r.db.Queries(ctx).UpdateUserPassword(ctx, sqlc.UpdateUserPasswordParams{ID: id, PasswordHash: passwordHash})
+	n, err := r.db.Queries(ctx).UpdateUserPassword(ctx, sqlc.UpdateUserPasswordParams{
+		ID:           id,
+		PasswordHash: passwordHash,
+	})
 	if err != nil {
 		return wrap("update password", err)
 	}
@@ -98,7 +101,6 @@ func (r *UserRepository) List(ctx context.Context, filter domain.UserListFilter)
 	queries := r.db.Queries(ctx)
 	search := database.EscapeLike(filter.Search)
 
-	// nil, not an empty array, is what the queries read as "any role".
 	var roleUUIDs []uuid.UUID
 	if len(filter.RoleUUIDs) > 0 {
 		roleUUIDs = filter.RoleUUIDs
@@ -109,16 +111,29 @@ func (r *UserRepository) List(ctx context.Context, filter domain.UserListFilter)
 	switch {
 	case filter.SortBy != "" && filter.SortBy != "created_at":
 		rows, err = queries.ListUsersSorted(ctx, sqlc.ListUsersSortedParams{
-			Search: search, Status: filter.Status, RoleUuids: roleUUIDs,
-			SortBy: filter.SortBy, Descending: filter.SortOrder != "asc", Limit: filter.Limit, Offset: filter.Offset,
+			Search:     search,
+			Status:     filter.Status,
+			RoleUuids:  roleUUIDs,
+			SortBy:     filter.SortBy,
+			Descending: filter.SortOrder != "asc",
+			Limit:      filter.Limit,
+			Offset:     filter.Offset,
 		})
 	case filter.SortOrder == "asc":
 		rows, err = queries.ListUsersOldest(ctx, sqlc.ListUsersOldestParams{
-			Search: search, Status: filter.Status, RoleUuids: roleUUIDs, Limit: filter.Limit, Offset: filter.Offset,
+			Search:    search,
+			Status:    filter.Status,
+			RoleUuids: roleUUIDs,
+			Limit:     filter.Limit,
+			Offset:    filter.Offset,
 		})
 	default:
 		rows, err = queries.ListUsersNewest(ctx, sqlc.ListUsersNewestParams{
-			Search: search, Status: filter.Status, RoleUuids: roleUUIDs, Limit: filter.Limit, Offset: filter.Offset,
+			Search:    search,
+			Status:    filter.Status,
+			RoleUuids: roleUUIDs,
+			Limit:     filter.Limit,
+			Offset:    filter.Offset,
 		})
 	}
 
@@ -131,12 +146,15 @@ func (r *UserRepository) List(ctx context.Context, filter domain.UserListFilter)
 		return nil, 0, err
 	}
 
-	// A short page that is not past the end is the last one, so it already gives the total.
 	if len(rows) < int(filter.Limit) && (len(rows) > 0 || filter.Offset == 0) {
 		return users, int64(filter.Offset) + int64(len(rows)), nil
 	}
 
-	total, err := queries.CountUsers(ctx, sqlc.CountUsersParams{Search: search, Status: filter.Status, RoleUuids: roleUUIDs})
+	total, err := queries.CountUsers(ctx, sqlc.CountUsersParams{
+		Search:    search,
+		Status:    filter.Status,
+		RoleUuids: roleUUIDs,
+	})
 	if err != nil {
 		return nil, 0, wrap("count", err)
 	}
@@ -185,8 +203,7 @@ func (r *UserRepository) GetIDByUUID(ctx context.Context, uid uuid.UUID) (int64,
 	return id, nil
 }
 
-// LockByUUID implements domain.UserRepository; it returns the user's ID and locks their row until
-// the transaction in ctx ends.
+// LockByUUID returns the user's ID and locks their row until the transaction ends.
 func (r *UserRepository) LockByUUID(ctx context.Context, uid uuid.UUID) (int64, error) {
 	id, err := r.db.Queries(ctx).LockUserByUUID(ctx, uid)
 	if err != nil {
@@ -226,7 +243,12 @@ func (r *UserRepository) fillRoles(ctx context.Context, users []*domain.User) er
 
 	for _, row := range rows {
 		u := byUUID[row.UserUUID]
-		u.Roles = append(u.Roles, domain.UserRole{UUID: row.UUID, Code: row.Code, Name: row.Name, IsSystem: row.IsSystem})
+		u.Roles = append(u.Roles, domain.UserRole{
+			UUID:     row.UUID,
+			Code:     row.Code,
+			Name:     row.Name,
+			IsSystem: row.IsSystem,
+		})
 	}
 
 	return nil

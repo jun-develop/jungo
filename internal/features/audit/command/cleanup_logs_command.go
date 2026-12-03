@@ -9,8 +9,7 @@ import (
 	"jungo/internal/features/audit/domain"
 )
 
-// CleanupLogsCommand deletes the audit entries older than domain.Retention. Schedule it daily, so each
-// run deletes about one day's rows.
+// CleanupLogsCommand deletes audit entries older than domain.Retention (recommended: daily schedule).
 //
 // Usage:
 //
@@ -19,7 +18,7 @@ type CleanupLogsCommand struct {
 	auditService domain.AuditService
 }
 
-// NewCleanupLogsCommand creates an CleanupLogsCommand.
+// NewCleanupLogsCommand creates a CleanupLogsCommand.
 func NewCleanupLogsCommand(auditService domain.AuditService) *CleanupLogsCommand {
 	return &CleanupLogsCommand{auditService: auditService}
 }

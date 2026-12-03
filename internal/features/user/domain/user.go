@@ -27,8 +27,7 @@ var userStatusNames = map[int16]string{
 	UserStatusInactive: UserStatusNameInactive,
 }
 
-// UserStatusName returns the API name of a status code. chk_users_status keeps every stored status
-// in userStatusNames.
+// UserStatusName returns the API name for a status code.
 func UserStatusName(status int16) string {
 	return userStatusNames[status]
 }
@@ -55,8 +54,7 @@ type User struct {
 	Status      int16
 	CreatedAt   time.Time
 	UpdatedAt   *time.Time
-	// Roles are the user's roles by name; the repository fills them on every user it returns.
-	Roles []UserRole
+	Roles       []UserRole
 }
 
 // UserRole is a role a user holds, as user responses show it.
@@ -90,16 +88,11 @@ type Credentials struct {
 
 // SessionRevoker ends a user's login sessions; implemented over the auth feature.
 type SessionRevoker interface {
-	// RevokeUserSessions revokes the user's sessions in the database, inside the transaction in ctx.
 	RevokeUserSessions(ctx context.Context, userUUID uuid.UUID) error
-
-	// InvalidateUserSessions drops the user's cached sessions; call it after the transaction
-	// commits, also when only their profile (name, avatar) changed.
 	InvalidateUserSessions(ctx context.Context, userUUID uuid.UUID)
 }
 
-// CredentialStore reads and replaces login credentials. It has no authorization check, so only the
-// auth feature uses it; it is kept out of UserService for that reason.
+// CredentialStore reads and updates login credentials for auth (no authorization checks).
 type CredentialStore interface {
 	GetCredentialsByEmail(ctx context.Context, email string) (*Credentials, error)
 	SetPasswordHash(ctx context.Context, userID int64, passwordHash string) error
@@ -114,8 +107,7 @@ type CreateUserInput struct {
 	PhoneNumber *string
 }
 
-// UpdateUserInput holds data for updating a user. A nil field is left unchanged; an empty
-// PhoneNumber or AvatarURL clears it.
+// UpdateUserInput holds fields to update (nil keeps current value; "" clears PhoneNumber/AvatarURL).
 type UpdateUserInput struct {
 	FirstName   *string
 	LastName    *string
@@ -126,14 +118,11 @@ type UpdateUserInput struct {
 
 // UserListFilter holds parameters for filtering and paginating users.
 type UserListFilter struct {
-	Search string
-	// Status keeps only users with this status when not nil.
-	Status *int16
-	// RoleUUIDs keeps only users holding at least one of these roles when not empty.
+	Search    string
+	Status    *int16
 	RoleUUIDs []uuid.UUID
 	Limit     int32
 	Offset    int32
-	// SortBy is created_at, email, first_name, last_name or status; SortOrder is asc or desc.
 	SortBy    string
 	SortOrder string
 }

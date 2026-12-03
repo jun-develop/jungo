@@ -44,9 +44,7 @@ var managerPermissions = []string{domain.UsersRead, domain.UsersUpdate, domain.U
 // errDB stands in for a failing database.
 var errDB = errors.New("fake database: connection lost")
 
-// fakeUserRepository is a domain.UserRepository whose answers each test sets through the Func
-// fields. Calling a method whose Func is nil panics, except LockByUUID, which resolves any UUID to
-// targetUserID: the lock decides nothing a test checks unless the test makes it fail.
+// fakeUserRepository is a Func-field fake for domain.UserRepository (nil Func panics, except LockByUUID).
 type fakeUserRepository struct {
 	CreateFunc                func(ctx context.Context, in domain.CreateUserInput, hash string) (*domain.User, error)
 	GetByUUIDFunc             func(ctx context.Context, uid uuid.UUID) (*domain.User, error)
@@ -134,8 +132,7 @@ func (f *fakePermissionReader) GetActorAndTargetPermissions(
 	return f.GetActorAndTargetPermissionsFunc(ctx, actorID, targetID)
 }
 
-// dbHolds returns a permission reader answering from db, user ID -> permission codes: what the
-// database holds when the service asks. A test may change db to simulate a concurrent change.
+// dbHolds returns a permission reader backed by db (userID -> permissions).
 func dbHolds(db map[int64][]string) *fakePermissionReader {
 	return &fakePermissionReader{
 		GetActorAndTargetPermissionsFunc: func(_ context.Context, actorID, targetID int64) ([]string, []string, error) {
@@ -144,8 +141,7 @@ func dbHolds(db map[int64][]string) *fakePermissionReader {
 	}
 }
 
-// fakeStorage is a storage.Service answering through its Func fields; calling a method whose Func
-// is nil panics.
+// fakeStorage is a Func-field fake for storage.Service (nil Func panics).
 type fakeStorage struct {
 	UploadFileFunc func(ctx context.Context, file io.Reader, originalFilename string) (string, error)
 	DeleteFileFunc func(ctx context.Context, fileURL string) error
@@ -176,8 +172,7 @@ func recordDeletes(got *[]string) func(context.Context, string) error {
 	}
 }
 
-// fakeSessionRevoker is a domain.SessionRevoker. RevokeUserSessions answers through its Func and
-// panics when it is nil; InvalidateUserSessions only records the user, like a cache would drop it.
+// fakeSessionRevoker is a Func-field fake for domain.SessionRevoker that also records invalidated users.
 type fakeSessionRevoker struct {
 	RevokeUserSessionsFunc func(ctx context.Context, uid uuid.UUID) error
 
@@ -211,8 +206,7 @@ func (f *fakeRecorder) Record(_ context.Context, e auditlog.Entry) error {
 	return nil
 }
 
-// recordRevokes is a RevokeUserSessionsFunc that appends every user whose sessions are revoked
-// to got.
+// recordRevokes returns a RevokeUserSessionsFunc that appends revoked user UUIDs to got.
 func recordRevokes(got *[]uuid.UUID) func(context.Context, uuid.UUID) error {
 	return func(_ context.Context, uid uuid.UUID) error {
 		*got = append(*got, uid)
@@ -252,10 +246,13 @@ func withAvatar(url string) func(context.Context, uuid.UUID) (*domain.User, erro
 	}
 }
 
-// asActor returns a context whose actor (actorUserID) is the user uid and holds perms in its
-// cached copy, as middleware.Guard sets it.
+// asActor returns a context with an actor for uid holding perms.
 func asActor(uid uuid.UUID, perms ...string) context.Context {
-	return actor.With(context.Background(), &actor.Actor{UserID: actorUserID, UserUUID: uid, Permissions: perms})
+	return actor.With(context.Background(), &actor.Actor{
+		UserID:      actorUserID,
+		UserUUID:    uid,
+		Permissions: perms,
+	})
 }
 
 // asManager returns a context whose actor is actorUUID holding managerPermissions.
@@ -263,9 +260,7 @@ func asManager() context.Context {
 	return asActor(actorUUID, managerPermissions...)
 }
 
-// newTestService returns a UserService built from p. Fields p leaves nil get defaults: the
-// database grants the actor managerPermissions and the target nothing, storage and the session
-// revoker are fakes that panic when called, a bcrypt hasher at the minimum cost, a no-op logger.
+// newTestService builds a UserService from p, filling nil fields with test defaults.
 func newTestService(t *testing.T, p UserServiceParams) *UserService {
 	t.Helper()
 

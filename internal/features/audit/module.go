@@ -30,14 +30,12 @@ var Module = fx.Module("audit",
 			fx.As(new(domain.AuditService)),
 		),
 	),
-	// The Recorder the other features use (see provideAuditRecorder in internal/app); without this module they record nothing.
 	fx.Provide(
 		fx.Annotate(
 			func(s domain.AuditService) auditlog.Recorder { return s },
 			fx.ResultTags(`name:"audit"`),
 		),
 	),
-	// Permission codes this feature checks; AccessService receives every feature's codes.
 	fx.Provide(
 		fx.Annotate(
 			func() []string { return domain.Permissions },

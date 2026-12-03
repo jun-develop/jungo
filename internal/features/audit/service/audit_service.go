@@ -24,9 +24,7 @@ func NewAuditService(repo domain.AuditRepository) *AuditService {
 	return &AuditService{repo: repo, now: time.Now}
 }
 
-// Record implements auditlog.Recorder: the actor is the logged-in user in ctx (none for a console
-// command), and the trace ID links the entry to the request's technical logs. A change that compares
-// values (Before and After both set) and changed none of them is not recorded.
+// Record writes an audit entry with actor and trace ID from ctx, skipping no-op updates.
 func (s *AuditService) Record(ctx context.Context, e auditlog.Entry) error {
 	entry := &domain.AuditLog{
 		Action:     e.Action,
@@ -64,8 +62,7 @@ func (s *AuditService) CleanupLogs(ctx context.Context) (int64, error) {
 	return s.repo.CleanupLogs(ctx, s.now().Add(-domain.Retention))
 }
 
-// diff returns {"before": old, "after": new} for each key of after (of before for a delete) whose
-// value changed. Values compare as JSON, so a *string and a string holding the same text are equal.
+// diff returns {"before": old, "after": new} for each key whose JSON-encoded value changed.
 func diff(before, after map[string]any) map[string]any {
 	keys := after
 	if after == nil {

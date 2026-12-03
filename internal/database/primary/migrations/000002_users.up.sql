@@ -23,15 +23,21 @@ CREATE TABLE IF NOT EXISTS users (
     CONSTRAINT chk_users_status CHECK (status IN (1, 2))
 );
 
+COMMENT ON COLUMN users.uuid IS 'Public identifier exposed by the API; defaults to gen_random_uuid()';
+COMMENT ON COLUMN users.email IS 'Always lowercase; unique only among active rows (deleted_at IS NULL) so soft-deleted emails can be re-registered';
+COMMENT ON COLUMN users.password_hash IS 'Bcrypt password hash; the raw password is never stored';
+COMMENT ON COLUMN users.phone_number IS 'Optional contact phone number';
+COMMENT ON COLUMN users.avatar_url IS 'Optional URL or storage path of the uploaded avatar';
+COMMENT ON COLUMN users.status IS '1 = active (default), 2 = inactive (blocked from login; active sessions are revoked)';
+COMMENT ON COLUMN users.deleted_at IS 'Soft-delete timestamp; NULL means the user is not deleted';
+
 -- ListUsers pages active users by (created_at, id).
 CREATE INDEX IF NOT EXISTS idx_users_active_created_at ON users (created_at, id) WHERE deleted_at IS NULL;
 
--- Email is unique only among non-deleted rows, so a deleted user's email can
--- be registered again.
+-- Email is unique only among non-deleted rows, so a deleted user's email can be registered again.
 CREATE UNIQUE INDEX uq_users_email ON users (email) WHERE deleted_at IS NULL;
 
--- Trigram indexes let ListUsers/CountUsers' ILIKE '%term%' search use a bitmap index scan
--- instead of reading the whole table.
+-- Trigram indexes let ListUsers/CountUsers' ILIKE '%term%' search use a bitmap index scan instead of reading the whole table.
 CREATE INDEX IF NOT EXISTS idx_users_email_trgm ON users USING gin (email gin_trgm_ops) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_users_first_name_trgm ON users USING gin (first_name gin_trgm_ops) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_users_last_name_trgm ON users USING gin (last_name gin_trgm_ops) WHERE deleted_at IS NULL;
@@ -54,6 +60,9 @@ CREATE TABLE IF NOT EXISTS user_roles (
     CONSTRAINT fk_user_roles_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
     CONSTRAINT fk_user_roles_role FOREIGN KEY (role_id) REFERENCES roles (id) ON DELETE CASCADE
 );
+
+COMMENT ON COLUMN user_roles.user_id IS 'References users.id; rows are deleted when the user is deleted';
+COMMENT ON COLUMN user_roles.role_id IS 'References roles.id; rows are deleted when the role is deleted';
 
 -- Finds a role's users when its permissions change (permission cache invalidation).
 CREATE INDEX IF NOT EXISTS idx_user_roles_role ON user_roles (role_id);

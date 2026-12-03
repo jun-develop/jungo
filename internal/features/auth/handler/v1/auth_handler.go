@@ -19,8 +19,7 @@ import (
 // deviceIDHeader carries the client's stable device identifier (optional).
 const deviceIDHeader = "X-Device-ID"
 
-// AuthHandler adapts HTTP requests to domain.AuthService calls. It serves the internal
-// (service-to-service) routes too: they share the token DTOs and need no version of their own.
+// AuthHandler adapts HTTP requests (v1 and internal) to domain.AuthService.
 type AuthHandler struct {
 	service   domain.AuthService
 	responder response.Responder
@@ -64,8 +63,7 @@ func (h *AuthHandler) Refresh(ctx *gin.Context) {
 	h.responder.SendWithData(ctx, http.StatusOK, "token_refreshed", v1dto.NewTokenPairResponse(pair, time.Now()))
 }
 
-// ForgotPassword handles POST /auth/forgot-password. The response is the same whether or not the
-// email is registered.
+// ForgotPassword handles POST /auth/forgot-password (same response whether or not the email exists).
 func (h *AuthHandler) ForgotPassword(ctx *gin.Context) {
 	var req v1dto.ForgotPasswordRequest
 	if !validation.BindJSON(ctx, h.responder, h.validator, &req) {
@@ -131,8 +129,7 @@ func (h *AuthHandler) LogoutOthers(ctx *gin.Context) {
 	h.responder.Send(ctx, http.StatusOK, "logged_out_others")
 }
 
-// RevokeSession handles DELETE /auth/sessions/:family_uuid; a malformed UUID is no session of the
-// user, so it gets the same 404.
+// RevokeSession handles DELETE /auth/sessions/:family_uuid (malformed UUID returns ErrSessionNotFound).
 func (h *AuthHandler) RevokeSession(ctx *gin.Context) {
 	identity := security.MustGetIdentity[*domain.Identity](ctx)
 

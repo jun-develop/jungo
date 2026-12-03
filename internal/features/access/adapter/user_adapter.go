@@ -10,9 +10,7 @@ import (
 	userdomain "jungo/internal/features/user/domain"
 )
 
-// UserAdapter implements accessdomain.UserLookup over the user feature's repository: UserService
-// has no ID lookup or row lock, which the access feature needs inside its own transactions.
-// It turns userdomain.ErrUserNotFound into accessdomain.ErrUserNotFound.
+// UserAdapter implements accessdomain.UserLookup via UserRepository and maps ErrUserNotFound.
 type UserAdapter struct {
 	repo userdomain.UserRepository
 }
@@ -28,8 +26,7 @@ func (a *UserAdapter) GetUserID(ctx context.Context, userUUID uuid.UUID) (int64,
 	return id, mapErr(err)
 }
 
-// LockUser implements accessdomain.UserLookup; the user's row stays locked until the transaction
-// in ctx ends.
+// LockUser implements accessdomain.UserLookup and locks the user row until the transaction ends.
 func (a *UserAdapter) LockUser(ctx context.Context, userUUID uuid.UUID) (int64, error) {
 	id, err := a.repo.LockByUUID(ctx, userUUID)
 	return id, mapErr(err)

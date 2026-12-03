@@ -11,20 +11,17 @@ import (
 	"jungo/internal/features/audit/domain"
 )
 
-// ListAuditLogsRequest binds the query of GET /audit-logs; every filter is optional and action may
-// repeat. from and to (RFC 3339) bound created_at, both inclusive (to at the precision sent, so end
-// a day with .999999); search matches the actor's email or full name.
+// ListAuditLogsRequest binds GET /audit-logs query params (all optional; from/to are inclusive RFC 3339).
 type ListAuditLogsRequest struct {
 	pagination.PageRequest
-	EntityType string `form:"entity_type" binding:"omitempty,oneof=users roles" example:"users"`
-	EntityID   string `form:"entity_id" binding:"omitempty,max=64" example:"9b2f1c1e-8a1d-4f0e-9c1a-3d2b1e0f4a5b"`
-	ActorUUID  string `form:"actor_uuid" binding:"omitempty,uuid" example:"9b2f1c1e-8a1d-4f0e-9c1a-3d2b1e0f4a5b"`
-	// Action is singular, as its parameter, so validation errors name it "action[0]".
-	Action    []string   `form:"action" binding:"omitempty,dive,oneof=create update delete set_roles change_password"`
-	From      *time.Time `form:"from" example:"2026-11-01T00:00:00Z"`
-	To        *time.Time `form:"to" example:"2026-11-30T23:59:59.999999Z"`
-	Search    string     `form:"search" binding:"omitempty,max=100" example:"john"`
-	SortOrder string     `form:"sort_order" binding:"omitempty,oneof=asc desc" example:"desc"`
+	EntityType string     `form:"entity_type" binding:"omitempty,oneof=users roles" example:"users"`
+	EntityID   string     `form:"entity_id" binding:"omitempty,max=64" example:"9b2f1c1e-8a1d-4f0e-9c1a-3d2b1e0f4a5b"`
+	ActorUUID  string     `form:"actor_uuid" binding:"omitempty,uuid" example:"9b2f1c1e-8a1d-4f0e-9c1a-3d2b1e0f4a5b"`
+	Action     []string   `form:"action" binding:"omitempty,dive,oneof=create update delete set_roles change_password"`
+	From       *time.Time `form:"from" example:"2026-11-01T00:00:00Z"`
+	To         *time.Time `form:"to" example:"2026-11-30T23:59:59.999999Z"`
+	Search     string     `form:"search" binding:"omitempty,max=100" example:"john"`
+	SortOrder  string     `form:"sort_order" binding:"omitempty,oneof=asc desc" example:"desc"`
 }
 
 // ToAuditLogListFilter converts ListAuditLogsRequest to the domain filter; newest first by default.
@@ -48,10 +45,7 @@ func ToAuditLogListFilter(req ListAuditLogsRequest) domain.AuditLogListFilter {
 	}
 }
 
-// AuditLogResponse represents an audit entry. The enum tags list every action and entity type the
-// features record; a feature recording a new one adds it there, or the docs turn it down. actor is
-// the user actor_uuid names (deleted users included), null for a console command; entity_label names
-// the entity for display (a user's email, a role's name), null if unknown.
+// AuditLogResponse represents an audit entry with joined actor info and display entity_label.
 type AuditLogResponse struct {
 	ID          int64               `json:"id"`
 	CreatedAt   time.Time           `json:"created_at"`

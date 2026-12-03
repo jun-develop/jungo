@@ -34,8 +34,7 @@ type ForgotPasswordRequest struct {
 	Email string `json:"email" binding:"required,email,max=150"`
 }
 
-// ResetPasswordRequest is the request body for POST /auth/reset-password; Token comes from the
-// emailed link.
+// ResetPasswordRequest is the request body for POST /auth/reset-password (Token comes from the emailed link).
 type ResetPasswordRequest struct {
 	Token    string `json:"token" binding:"required,max=128"`
 	Password string `json:"password" binding:"required,min=8,max=72,password_strong"`
@@ -137,8 +136,7 @@ func NewSessionResponse(s *domain.Session, now time.Time) SessionResponse {
 	}
 }
 
-// MeResponse represents the JSON response for GET /auth/me: the session and the permission codes
-// the user holds, for the UI to show what they may do (the server still checks every request).
+// MeResponse is the response body for GET /auth/me (session plus user permissions for UI display).
 type MeResponse struct {
 	SessionResponse
 	Permissions []actor.PermissionCode `json:"permissions"`

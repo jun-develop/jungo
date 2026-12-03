@@ -8,8 +8,7 @@ import (
 	userdomain "jungo/internal/features/user/domain"
 )
 
-// UserAdapter implements authdomain.UserProvider over the user feature's CredentialStore; it turns
-// userdomain.ErrUserNotFound into authdomain.ErrUserNotFound.
+// UserAdapter implements authdomain.UserProvider via CredentialStore and maps ErrUserNotFound.
 type UserAdapter struct {
 	credentials userdomain.CredentialStore
 }

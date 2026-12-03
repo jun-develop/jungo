@@ -15,8 +15,7 @@ import (
 // globalInvalidationKey marks every cached entry stale (a role with many users changed).
 const globalInvalidationKey = "access:invalidated_at"
 
-// PermissionCache implements domain.PermissionCache on a cache.Invalidatable: each entry is stale
-// after its user's marker or the global one.
+// PermissionCache caches user permissions with per-user and global invalidation markers.
 type PermissionCache struct {
 	entries *cache.Invalidatable[[]string]
 	logger  *zap.Logger
@@ -30,8 +29,7 @@ func NewPermissionCache(s *cache.Store, cfg *config.Config, logger *zap.Logger) 
 	}
 }
 
-// GetOrLoad implements domain.PermissionCache; it returns a copy of the cached codes, or calls load
-// and caches the result on a miss. An empty result is cached too: most users hold no role.
+// GetOrLoad returns a cloned slice of cached permissions, loading and caching (including empty) on miss.
 func (c *PermissionCache) GetOrLoad(ctx context.Context, userID int64, load func() ([]string, error)) ([]string, error) {
 	markers := []string{userInvalidationKey(userID), globalInvalidationKey}
 	perms, _, err := c.entries.GetOrLoad(ctx, entryKey(userID), func([]string) []string { return markers }, load)
@@ -39,8 +37,7 @@ func (c *PermissionCache) GetOrLoad(ctx context.Context, userID int64, load func
 	return slices.Clone(perms), err
 }
 
-// InvalidateUsers implements domain.PermissionCache; it deletes each entry and marks it too, for a
-// load still running.
+// InvalidateUsers deletes each user's cache entry and marks it stale for concurrent loads.
 func (c *PermissionCache) InvalidateUsers(ctx context.Context, userIDs ...int64) {
 	for _, id := range userIDs {
 		if err := c.entries.Delete(ctx, entryKey(id)); err != nil {

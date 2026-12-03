@@ -5,9 +5,7 @@ package service
 // =============================================================================
 //
 // File: fakes_test.go
-// Purpose: Func-field fakes for AccessService (repository, user lookup, permission cache, audit
-//          recorder), the
-//          roles and users the tests use, answer builders, and a constructor for the service.
+// Purpose: Func-field fakes, fixtures, and service constructor for AccessService tests.
 // Used by: access_service_test.go
 //
 // =============================================================================
@@ -53,24 +51,40 @@ var (
 // errDB stands in for a failing database.
 var errDB = errors.New("fake database: connection lost")
 
-// superAdmin returns the system role granting perms; the API never changes or assigns it.
+// superAdmin returns the system role granting perms.
 func superAdmin(perms ...string) *domain.Role {
-	return &domain.Role{ID: 1, UUID: superAdminUUID, Code: "super_admin", IsSystem: true, Permissions: perms}
+	return &domain.Role{
+		ID:          1,
+		UUID:        superAdminUUID,
+		Code:        "super_admin",
+		IsSystem:    true,
+		Permissions: perms,
+	}
 }
 
 // manager returns a non-system role granting perms.
 func manager(perms ...string) *domain.Role {
-	return &domain.Role{ID: 2, UUID: managerUUID, Code: "manager", Name: "Manager", Permissions: perms}
+	return &domain.Role{
+		ID:          2,
+		UUID:        managerUUID,
+		Code:        "manager",
+		Name:        "Manager",
+		Permissions: perms,
+	}
 }
 
 // extra returns a second non-system role granting perms.
 func extra(perms ...string) *domain.Role {
-	return &domain.Role{ID: 3, UUID: extraUUID, Code: "extra", Name: "Extra", Permissions: perms}
+	return &domain.Role{
+		ID:          3,
+		UUID:        extraUUID,
+		Code:        "extra",
+		Name:        "Extra",
+		Permissions: perms,
+	}
 }
 
-// fakeRepository is a domain.AccessRepository and domain.UserLookup whose answers each test sets
-// through the Func fields. Calling a method whose Func is nil panics, except LockRoles, which
-// succeeds: every write locks its roles first, and the lock decides nothing a test checks.
+// fakeRepository is a Func-field fake for AccessRepository and UserLookup (nil Func panics, except LockRoles).
 type fakeRepository struct {
 	GetUserPermissionsFunc           func(ctx context.Context, userID int64) ([]string, error)
 	GetActorAndTargetPermissionsFunc func(ctx context.Context, actorID, targetID int64) ([]string, []string, error)
@@ -202,8 +216,7 @@ func wantEntry(t *testing.T, f *fakeRecorder, action, entityType string, id uuid
 	}
 }
 
-// fakeCache is a domain.PermissionCache that never caches: GetOrLoad always loads, unless loadErr
-// is set. It records every invalidation.
+// fakeCache is a no-cache PermissionCache that always loads (or returns loadErr) and records invalidations.
 type fakeCache struct {
 	loadErr error
 
@@ -259,8 +272,7 @@ func permissionsInDB(codes ...string) func(context.Context) ([]domain.Permission
 	}
 }
 
-// rolesTable answers ListRoles from roles: the ones whose UUID is asked for, or all of them when
-// uids is nil, as the query does.
+// rolesTable answers ListRoles from roles (matching uids, or all roles when uids is nil).
 func rolesTable(roles ...*domain.Role) func(context.Context, []uuid.UUID, bool) ([]*domain.Role, error) {
 	return func(_ context.Context, uids []uuid.UUID, _ bool) ([]*domain.Role, error) {
 		if uids == nil {
@@ -278,14 +290,16 @@ func rolesTable(roles ...*domain.Role) func(context.Context, []uuid.UUID, bool) 
 	}
 }
 
-// asActor returns a context whose actor holds perms, as middleware.Guard sets it from the cached
-// permissions. Before a change the service re-reads them from the repository (holds).
+// asActor returns a context with an actor holding perms.
 func asActor(perms ...string) context.Context {
-	return actor.With(context.Background(), &actor.Actor{UserID: actorID, UserUUID: actorUUID, Permissions: perms})
+	return actor.With(context.Background(), &actor.Actor{
+		UserID:      actorID,
+		UserUUID:    actorUUID,
+		Permissions: perms,
+	})
 }
 
-// newTestService returns an AccessService built from p. A nil Users is the fake repository, a nil
-// Cache a fresh fakeCache and nil Permissions allPermissions.
+// newTestService builds an AccessService from p, filling nil fields with test defaults.
 func newTestService(t *testing.T, p AccessServiceParams) *AccessService {
 	t.Helper()
 

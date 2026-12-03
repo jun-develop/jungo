@@ -8,9 +8,7 @@ import (
 	authdomain "jungo/internal/features/auth/domain"
 )
 
-// SessionRevokerAdapter implements userdomain.SessionRevoker over the auth feature. It uses auth's
-// repository and session cache, not AuthService, because AuthService depends on the user feature
-// (through domain.CredentialStore): going through it would make an Fx dependency cycle.
+// SessionRevokerAdapter implements userdomain.SessionRevoker via auth's repository and cache (avoids Fx cycle with AuthService).
 type SessionRevokerAdapter struct {
 	repo  authdomain.AuthRepository
 	cache authdomain.SessionCache

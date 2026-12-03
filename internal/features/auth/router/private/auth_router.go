@@ -47,14 +47,36 @@ func (r *AuthRoutes) Register(group *gin.RouterGroup) {
 // Docs implements router.Documented.
 func (r *AuthRoutes) Docs() []apidoc.Route {
 	token := v1dto.TokenRequest{}
-	invalid := []*response.AppError{domain.ErrInvalidToken, domain.ErrTokenNotFound}
+	invalid := []*response.AppError{
+		domain.ErrInvalidToken,
+		domain.ErrTokenNotFound,
+	}
 
 	return []apidoc.Route{
 		{
-			ID: "getTokenDetails", Method: http.MethodPost, Path: "/internal/auth/token-details", Summary: "Resolve a token to its user and session",
-			Body: token, Response: v1dto.TokenDetailsResponse{}, Errors: invalid,
+			ID:       "getTokenDetails",
+			Method:   http.MethodPost,
+			Path:     "/internal/auth/token-details",
+			Summary:  "Resolve a token to its user and session",
+			Body:     token,
+			Response: v1dto.TokenDetailsResponse{},
+			Errors:   invalid,
 		},
-		{ID: "revokeToken", Method: http.MethodPost, Path: "/internal/auth/revoke", Summary: "Revoke the token's session", Body: token, Errors: invalid},
-		{ID: "revokeAllTokens", Method: http.MethodPost, Path: "/internal/auth/revoke-all", Summary: "Revoke every session of the token's user", Body: token, Errors: invalid},
+		{
+			ID:      "revokeToken",
+			Method:  http.MethodPost,
+			Path:    "/internal/auth/revoke",
+			Summary: "Revoke the token's session",
+			Body:    token,
+			Errors:  invalid,
+		},
+		{
+			ID:      "revokeAllTokens",
+			Method:  http.MethodPost,
+			Path:    "/internal/auth/revoke-all",
+			Summary: "Revoke every session of the token's user",
+			Body:    token,
+			Errors:  invalid,
+		},
 	}
 }

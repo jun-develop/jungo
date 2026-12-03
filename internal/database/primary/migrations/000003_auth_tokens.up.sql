@@ -24,9 +24,15 @@ CREATE TABLE IF NOT EXISTS auth_tokens (
     CONSTRAINT chk_auth_tokens_type CHECK (type IN (1, 2))
 );
 
+COMMENT ON COLUMN auth_tokens.uuid IS 'Public token identifier exposed by the API; defaults to gen_random_uuid()';
+COMMENT ON COLUMN auth_tokens.family_uuid IS 'Login session identifier: groups the access/refresh tokens rotated and revoked together';
 COMMENT ON COLUMN auth_tokens.type IS '1 = access token, 2 = refresh token';
 COMMENT ON COLUMN auth_tokens.hash IS 'SHA-256 hex of the raw token; the raw token is never stored';
-COMMENT ON COLUMN auth_tokens.family_uuid IS 'Login session: groups the access/refresh tokens revoked together';
+COMMENT ON COLUMN auth_tokens.ip_address IS 'Client IP at issue time; IPv6 clients are matched by /64 during same-device session rotation';
+COMMENT ON COLUMN auth_tokens.user_agent IS 'Client User-Agent at issue time; used with ip_address when device_id is NULL';
+COMMENT ON COLUMN auth_tokens.device_id IS 'Optional client device identifier used to rotate an existing session on the same device';
+COMMENT ON COLUMN auth_tokens.expires_at IS 'Timestamp after which the token is no longer accepted';
+COMMENT ON COLUMN auth_tokens.revoked_at IS 'Timestamp when the token was revoked; NULL means still active';
 COMMENT ON COLUMN auth_tokens.revoked_reason IS 'logout | refresh | reuse | rotated | admin | user_disabled | password_reset | password_change';
 
 -- Not partial: GetSessionByHash reads a family's latest pair, revoked rows included.

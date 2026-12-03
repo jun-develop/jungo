@@ -19,8 +19,7 @@ type Params struct {
 	Shutdowner fx.Shutdowner
 }
 
-// RunSelected registers an Fx OnStart hook to dispatch the CLI command and shut down. The command
-// context outlives the OnStart deadline and is cancelled on stop (SIGINT/SIGTERM or Shutdown).
+// RunSelected runs the selected CLI command on start and cancels it on stop.
 func RunSelected(p Params, lc fx.Lifecycle) {
 	ctx, cancel := context.WithCancel(context.Background())
 

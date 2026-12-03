@@ -3,10 +3,7 @@ INSERT INTO audit_logs (actor_uuid, action, entity_type, entity_id, changes, tra
 VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: ListAuditLogsNewest :many
--- Newest first. An empty filter matches everything; created_from and created_to are inclusive, and
--- search matches the actor's email or full name. The actor and the entity's label (a user's email, a
--- role's name; '' if unknown) are joined at read time, soft-deleted users included; a role deleted since keeps the
--- name the entry itself recorded, if any.
+-- Lists audit logs (newest first) with actor info and entity label (falls back to recorded name for deleted roles).
 SELECT a.id, a.created_at, a.actor_uuid, a.action, a.entity_type, a.entity_id, a.changes, a.trace_id,
        au.email AS actor_email, au.first_name AS actor_first_name, au.last_name AS actor_last_name,
        COALESCE(CASE a.entity_type

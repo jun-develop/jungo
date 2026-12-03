@@ -116,8 +116,14 @@ func TestAuthService_RevokeSession_RevokesOwnSession(t *testing.T) {
 		name    string
 		current bool
 	}{
-		{"another of the user's sessions", false},
-		{"the session of the request", true},
+		{
+			name:    "another of the user's sessions",
+			current: false,
+		},
+		{
+			name:    "the session of the request",
+			current: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -225,9 +231,24 @@ func TestAuthService_ChangePassword_RejectsInvalidRequests(t *testing.T) {
 		next    string
 		want    error
 	}{
-		{"wrong current password", "wrong-password", newPassword, domain.ErrInvalidCurrentPassword},
-		{"new password equals the current one", testPassword, testPassword, domain.ErrNewPasswordSameAsCurrent},
-		{"new password over 72 bytes", testPassword, strings.Repeat("é", 37), domain.ErrPasswordTooLong},
+		{
+			name:    "wrong current password",
+			current: "wrong-password",
+			next:    newPassword,
+			want:    domain.ErrInvalidCurrentPassword,
+		},
+		{
+			name:    "new password equals the current one",
+			current: testPassword,
+			next:    testPassword,
+			want:    domain.ErrNewPasswordSameAsCurrent,
+		},
+		{
+			name:    "new password over 72 bytes",
+			current: testPassword,
+			next:    strings.Repeat("é", 37),
+			want:    domain.ErrPasswordTooLong,
+		},
 	}
 
 	for _, tt := range tests {
@@ -271,9 +292,18 @@ func TestAuthService_ChangePassword_ReturnsTransactionErrors(t *testing.T) {
 		revokeErr error
 		auditErr  error
 	}{
-		{name: "saving the hash fails", saveErr: errDB},
-		{name: "revoking the other sessions fails", revokeErr: errDB},
-		{name: "the audit log fails", auditErr: errDB},
+		{
+			name:    "saving the hash fails",
+			saveErr: errDB,
+		},
+		{
+			name:      "revoking the other sessions fails",
+			revokeErr: errDB,
+		},
+		{
+			name:     "the audit log fails",
+			auditErr: errDB,
+		},
 	}
 
 	for _, tt := range tests {

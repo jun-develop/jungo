@@ -105,7 +105,15 @@ func TestAuditService_Record_SkipsUnchangedValues(t *testing.T) {
 				Before: map[string]any{"roles": []string{"editor"}}, After: map[string]any{"roles": []string{"editor"}},
 			},
 		},
-		{name: "neither before nor after (an event)", entry: auditlog.Entry{Action: "change_password", EntityType: "users", EntityID: "u-1"}, wantSaved: true},
+		{
+			name: "neither before nor after (an event)",
+			entry: auditlog.Entry{
+				Action:     "change_password",
+				EntityType: "users",
+				EntityID:   "u-1",
+			},
+			wantSaved: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -137,17 +145,31 @@ func TestAuditService_ListAuditLogs_ValidatesTheFilter(t *testing.T) {
 		filter  domain.AuditLogListFilter
 		wantErr error
 	}{
-		{"no filter", domain.AuditLogListFilter{Limit: 10}, nil},
-		{"entity_type and entity_id", domain.AuditLogListFilter{EntityType: "users", EntityID: "u-1", Limit: 10}, nil},
 		{
-			"every other filter set",
-			domain.AuditLogListFilter{
-				ActorUUID: new(uuid.New()), Actions: []string{"create", "set_roles"}, From: new(time.Now().Add(-time.Hour)), To: new(time.Now()),
-				Search: "ann", Ascending: true, Limit: 10,
-			},
-			nil,
+			name:   "no filter",
+			filter: domain.AuditLogListFilter{Limit: 10},
 		},
-		{"entity_id without entity_type", domain.AuditLogListFilter{EntityID: "u-1", Limit: 10}, domain.ErrEntityTypeRequired},
+		{
+			name:   "entity_type and entity_id",
+			filter: domain.AuditLogListFilter{EntityType: "users", EntityID: "u-1", Limit: 10},
+		},
+		{
+			name: "every other filter set",
+			filter: domain.AuditLogListFilter{
+				ActorUUID: new(uuid.New()),
+				Actions:   []string{"create", "set_roles"},
+				From:      new(time.Now().Add(-time.Hour)),
+				To:        new(time.Now()),
+				Search:    "ann",
+				Ascending: true,
+				Limit:     10,
+			},
+		},
+		{
+			name:    "entity_id without entity_type",
+			filter:  domain.AuditLogListFilter{EntityID: "u-1", Limit: 10},
+			wantErr: domain.ErrEntityTypeRequired,
+		},
 	}
 
 	for _, tt := range tests {

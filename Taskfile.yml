@@ -126,7 +126,7 @@ tasks:
       - go build -o bin/api ./cmd/api
 
   test:
-    desc: Run all Go unit and integration tests
+    desc: Run all Go tests
     cmds:
       - go test ./...
 

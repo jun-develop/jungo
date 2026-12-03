@@ -14,8 +14,7 @@ import (
 	"jungo/internal/features/auth/domain"
 )
 
-// cleanupBatchSize caps the rows one CleanupTokens statement deletes, so a cleanup never holds a
-// long transaction on auth_tokens, which every request reads.
+// cleanupBatchSize limits rows deleted per CleanupTokens batch to avoid long locks.
 const cleanupBatchSize = 5000
 
 // AuthRepository implements domain.AuthRepository.
@@ -33,8 +32,7 @@ func (r *AuthRepository) WithTransaction(ctx context.Context, fn func(ctx contex
 	return r.db.WithTransaction(ctx, fn)
 }
 
-// CreateLoginSession implements domain.AuthRepository; it rotates the device's session
-// or creates a new one (f_auth_login_session).
+// CreateLoginSession rotates an existing device session or creates a new one (f_auth_login_session).
 func (r *AuthRepository) CreateLoginSession(ctx context.Context, params domain.NewSessionParams) (*domain.LoginSessionResult, error) {
 	row, err := r.db.Queries(ctx).CreateLoginSession(ctx, sqlc.CreateLoginSessionParams{
 		UserID:           params.UserID,
@@ -51,11 +49,13 @@ func (r *AuthRepository) CreateLoginSession(ctx context.Context, params domain.N
 		return nil, wrap("create login session", err)
 	}
 
-	return &domain.LoginSessionResult{FamilyUUID: row.FamilyUUID, StaleFamilyUUID: row.OldFamilyUUID}, nil
+	return &domain.LoginSessionResult{
+		FamilyUUID:      row.FamilyUUID,
+		StaleFamilyUUID: row.OldFamilyUUID,
+	}, nil
 }
 
-// RefreshSession implements domain.AuthRepository; it exchanges the refresh token for the new
-// pair in params, or reports why not (f_auth_refresh_session).
+// RefreshSession exchanges a refresh token for a new token pair or reports the failure status (f_auth_refresh_session).
 func (r *AuthRepository) RefreshSession(ctx context.Context, hash string, params domain.NewSessionParams) (*domain.RefreshResult, error) {
 	row, err := r.db.Queries(ctx).RefreshSession(ctx, sqlc.RefreshSessionParams{
 		Hash:             hash,
@@ -71,7 +71,11 @@ func (r *AuthRepository) RefreshSession(ctx context.Context, hash string, params
 		return nil, wrap("refresh session", err)
 	}
 
-	return &domain.RefreshResult{Status: row.Status, FamilyUUID: row.FamilyUUID, UserUUID: row.UserUUID}, nil
+	return &domain.RefreshResult{
+		Status:     row.Status,
+		FamilyUUID: row.FamilyUUID,
+		UserUUID:   row.UserUUID,
+	}, nil
 }
 
 // GetSessionByHash implements domain.AuthRepository.
@@ -107,8 +111,7 @@ func (r *AuthRepository) RevokeFamily(ctx context.Context, familyUUID uuid.UUID,
 	return nil
 }
 
-// RevokeFamilyByHash implements domain.AuthRepository; it revokes the session the token belongs to
-// and returns its family.
+// RevokeFamilyByHash revokes the session owning hash and returns its family UUID.
 func (r *AuthRepository) RevokeFamilyByHash(ctx context.Context, hash, reason string) (uuid.UUID, error) {
 	family, err := r.db.Queries(ctx).RevokeFamilyByHash(ctx, sqlc.RevokeFamilyByHashParams{
 		Hash:   hash,
@@ -121,8 +124,7 @@ func (r *AuthRepository) RevokeFamilyByHash(ctx context.Context, hash, reason st
 	return family, nil
 }
 
-// RevokeAllByHash implements domain.AuthRepository; it revokes every session of the token's owner
-// and returns the affected families.
+// RevokeAllByHash revokes all sessions of the token's owner and returns affected family UUIDs.
 func (r *AuthRepository) RevokeAllByHash(ctx context.Context, hash, reason string) ([]uuid.UUID, error) {
 	families, err := r.db.Queries(ctx).RevokeAllByHash(ctx, sqlc.RevokeAllByHashParams{
 		Hash:   hash,
@@ -150,7 +152,11 @@ func (r *AuthRepository) RevokeAllForUser(ctx context.Context, userUUID uuid.UUI
 
 // RevokeUserSession implements domain.AuthRepository.
 func (r *AuthRepository) RevokeUserSession(ctx context.Context, userID int64, familyUUID uuid.UUID, reason string) error {
-	n, err := r.db.Queries(ctx).RevokeUserSession(ctx, sqlc.RevokeUserSessionParams{UserID: userID, FamilyUUID: familyUUID, Reason: &reason})
+	n, err := r.db.Queries(ctx).RevokeUserSession(ctx, sqlc.RevokeUserSessionParams{
+		UserID:     userID,
+		FamilyUUID: familyUUID,
+		Reason:     &reason,
+	})
 	if err != nil {
 		return wrap("revoke user session", err)
 	}
@@ -164,7 +170,11 @@ func (r *AuthRepository) RevokeUserSession(ctx context.Context, userID int64, fa
 
 // RevokeOtherSessions implements domain.AuthRepository.
 func (r *AuthRepository) RevokeOtherSessions(ctx context.Context, userID int64, keep uuid.UUID, reason string) ([]uuid.UUID, error) {
-	families, err := r.db.Queries(ctx).RevokeOtherSessions(ctx, sqlc.RevokeOtherSessionsParams{UserID: userID, KeepFamilyUUID: keep, Reason: &reason})
+	families, err := r.db.Queries(ctx).RevokeOtherSessions(ctx, sqlc.RevokeOtherSessionsParams{
+		UserID:         userID,
+		KeepFamilyUUID: keep,
+		Reason:         &reason,
+	})
 	if err != nil {
 		return nil, wrap("revoke other sessions", err)
 	}
@@ -200,7 +210,10 @@ func (r *AuthRepository) CleanupTokens(ctx context.Context, before time.Time) (i
 
 	var deleted int64
 	for {
-		n, err := queries.CleanupTokens(ctx, sqlc.CleanupTokensParams{Before: before, BatchSize: cleanupBatchSize})
+		n, err := queries.CleanupTokens(ctx, sqlc.CleanupTokensParams{
+			Before:    before,
+			BatchSize: cleanupBatchSize,
+		})
 		if err != nil {
 			return deleted, wrap("cleanup tokens", err)
 		}
@@ -219,8 +232,7 @@ func (r *AuthRepository) CleanupTokens(ctx context.Context, before time.Time) (i
 	return deleted + resets, nil
 }
 
-// CreatePasswordResetToken implements domain.AuthRepository; it supersedes the user's earlier
-// unused tokens.
+// CreatePasswordResetToken stores a reset token hash and supersedes earlier unused tokens.
 func (r *AuthRepository) CreatePasswordResetToken(ctx context.Context, userID int64, hash string, expiresAt time.Time) error {
 	err := r.db.Queries(ctx).CreatePasswordResetToken(ctx, sqlc.CreatePasswordResetTokenParams{
 		UserID:    userID,
@@ -234,15 +246,17 @@ func (r *AuthRepository) CreatePasswordResetToken(ctx context.Context, userID in
 	return nil
 }
 
-// ConsumePasswordResetToken implements domain.AuthRepository; it returns ErrInvalidResetToken for
-// an unknown, used or expired token, or one whose user is no longer active.
+// ConsumePasswordResetToken consumes a valid reset token for an active user or returns ErrInvalidResetToken.
 func (r *AuthRepository) ConsumePasswordResetToken(ctx context.Context, hash string) (*domain.PasswordResetOwner, error) {
 	row, err := r.db.Queries(ctx).ConsumePasswordResetToken(ctx, hash)
 	if err != nil {
 		return nil, wrap("consume password reset token", database.MatchNotFound(err, domain.ErrInvalidResetToken))
 	}
 
-	return &domain.PasswordResetOwner{UserID: row.UserID, UserUUID: row.UserUUID}, nil
+	return &domain.PasswordResetOwner{
+		UserID:   row.UserID,
+		UserUUID: row.UserUUID,
+	}, nil
 }
 
 // mapSession converts a generated sqlc.GetSessionByHashRow to the domain model.
@@ -288,7 +302,6 @@ func parseIP(ip *string) *netip.Addr {
 		return nil
 	}
 
-	// Stored as IPv4 so f_auth_login_session matches it with plain IPv4 addresses.
 	addr = addr.Unmap()
 
 	return &addr

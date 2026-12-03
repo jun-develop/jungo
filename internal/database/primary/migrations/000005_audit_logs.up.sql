@@ -15,8 +15,12 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     trace_id    VARCHAR(64)
 );
 
-COMMENT ON COLUMN audit_logs.actor_uuid IS 'UUID of the logged-in user; NULL for a console command';
-COMMENT ON COLUMN audit_logs.changes IS '{column: {"before": ..., "after": ...}} for each value changed; never secrets';
+COMMENT ON COLUMN audit_logs.actor_uuid IS 'UUID of the acting user; NULL for a console command or system job';
+COMMENT ON COLUMN audit_logs.action IS 'Operation verb: create | update | delete, or a feature action (e.g. set_roles, change_password)';
+COMMENT ON COLUMN audit_logs.entity_type IS 'Target resource table/type name (e.g. users, roles)';
+COMMENT ON COLUMN audit_logs.entity_id IS 'Public identifier of the affected record (typically its UUID string)';
+COMMENT ON COLUMN audit_logs.changes IS 'Default {}; {"<field>": {"before": ..., "after": ...}} for each changed value; never stores secrets';
+COMMENT ON COLUMN audit_logs.trace_id IS 'Request trace ID correlating the audit entry with application logs; NULL outside HTTP requests';
 
 -- Lists page newest first within an entity or an actor; created_at alone serves audit:cleanup-logs.
 CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs (entity_type, entity_id, created_at DESC, id DESC);

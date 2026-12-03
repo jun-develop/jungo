@@ -10,8 +10,8 @@ package service
 //          repository calls it makes, which caches it invalidates and that errors are returned.
 // Type: Unit (Func-field fakes)
 //
-// Test functions: 19
-// Total scenarios: 63
+// Test functions: 20
+// Total scenarios: 64
 //
 // #   Test Case                                                                      Scenario                                    Expected Result
 // 1   TestAccessService_CheckPermissions_ReportsPermissionsMissingFromDatabase       Every permission in the database            No error
@@ -77,6 +77,7 @@ package service
 // 61  TestAccessService_SetUserRoles_RejectsInvalidChanges                           Current roles unreadable                    Database error
 // 62  TestAccessService_SetUserRoles_RejectsInvalidChanges                           Locking roles fails                         Database error
 // 63  TestAccessService_SetUserRoles_RejectsInvalidChanges                           Wanted roles unreadable                     Database error
+// 64  TestRoleCodePattern_MatchesDocs                                                pattern tag of CreateRoleRequest.code       Equals roleCodePattern
 //
 // =============================================================================
 
@@ -91,6 +92,7 @@ import (
 
 	"jungo/internal/common/actor"
 	"jungo/internal/features/access/domain"
+	v1dto "jungo/internal/features/access/dto/v1"
 )
 
 func TestAccessService_CheckPermissions_ReportsPermissionsMissingFromDatabase(t *testing.T) {
@@ -170,10 +172,26 @@ func TestAccessService_IsPermission_ReportsCodesFeaturesUse(t *testing.T) {
 		code string
 		want bool
 	}{
-		{"code a feature uses", usersRead, true},
-		{"code of the access feature", domain.RolesAssign, true},
-		{"unknown code", "reports:read", false},
-		{"empty code", "", false},
+		{
+			name: "code a feature uses",
+			code: usersRead,
+			want: true,
+		},
+		{
+			name: "code of the access feature",
+			code: domain.RolesAssign,
+			want: true,
+		},
+		{
+			name: "unknown code",
+			code: "reports:read",
+			want: false,
+		},
+		{
+			name: "empty code",
+			code: "",
+			want: false,
+		},
 	}
 
 	s := newTestService(t, AccessServiceParams{Repo: &fakeRepository{}})
@@ -239,8 +257,14 @@ func TestAccessService_CreateRole_CreatesAndGrantsPermissions(t *testing.T) {
 		name        string
 		permissions []string
 	}{
-		{"with users:read", []string{usersRead}},
-		{"without permissions", nil},
+		{
+			name:        "with users:read",
+			permissions: []string{usersRead},
+		},
+		{
+			name:        "without permissions",
+			permissions: nil,
+		},
 	}
 
 	for _, tt := range tests {
@@ -259,7 +283,6 @@ func TestAccessService_CreateRole_CreatesAndGrantsPermissions(t *testing.T) {
 					grantedTo, granted = roleID, codes
 					return nil
 				},
-				// The reloaded role carries its permissions; the one CreateRole returns does not.
 				ListRolesFunc: rolesTable(extra(tt.permissions...)),
 			}
 			input := domain.CreateRoleInput{Code: "extra", Name: "  Extra  ", Permissions: tt.permissions}
@@ -303,10 +326,22 @@ func TestAccessService_CreateRole_RejectsInvalidCode(t *testing.T) {
 		name string
 		code string
 	}{
-		{"empty code", ""},
-		{"upper-case letter", "Manager"},
-		{"dash", "sales-team"},
-		{"digit", "a1"},
+		{
+			name: "empty code",
+			code: "",
+		},
+		{
+			name: "upper-case letter",
+			code: "Manager",
+		},
+		{
+			name: "dash",
+			code: "sales-team",
+		},
+		{
+			name: "digit",
+			code: "a1",
+		},
 	}
 
 	s := newTestService(t, AccessServiceParams{Repo: &fakeRepository{}})
@@ -345,7 +380,6 @@ func TestAccessService_CreateRole_RejectsInvalidInput(t *testing.T) {
 			want: domain.ErrEscalation,
 		},
 		{
-			// Outside a guarded route there is no actor: creating must fail, not succeed.
 			name:  "no actor in the context",
 			ctx:   context.Background(),
 			input: domain.CreateRoleInput{Code: "extra", Name: "X", Permissions: []string{usersRead}},
@@ -502,7 +536,6 @@ func TestAccessService_RenameRole_UpdatesTrimmedName(t *testing.T) {
 }
 
 func TestAccessService_RenameRole_RejectsInvalidChanges(t *testing.T) {
-	// The actor holds users:read but not users:delete. A row without newName renames to "Boss".
 	tests := []struct {
 		name      string
 		role      uuid.UUID
@@ -510,10 +543,27 @@ func TestAccessService_RenameRole_RejectsInvalidChanges(t *testing.T) {
 		breakRepo func(r *fakeRepository)
 		want      error
 	}{
-		{name: "blank name", role: managerUUID, newName: "   ", want: domain.ErrInvalidRoleName},
-		{name: "unknown role", role: uuid.New(), want: domain.ErrRoleNotFound},
-		{name: "system role", role: superAdminUUID, want: domain.ErrSystemRole},
-		{name: "role holding a permission the actor lacks", role: extraUUID, want: domain.ErrEscalation},
+		{
+			name:    "blank name",
+			role:    managerUUID,
+			newName: "   ",
+			want:    domain.ErrInvalidRoleName,
+		},
+		{
+			name: "unknown role",
+			role: uuid.New(),
+			want: domain.ErrRoleNotFound,
+		},
+		{
+			name: "system role",
+			role: superAdminUUID,
+			want: domain.ErrSystemRole,
+		},
+		{
+			name: "role holding a permission the actor lacks",
+			role: extraUUID,
+			want: domain.ErrEscalation,
+		},
 		{
 			name: "lock fails",
 			role: managerUUID,
@@ -594,8 +644,6 @@ func TestAccessService_ReplaceRolePermissions_StoresSortedCodesAndInvalidatesUse
 }
 
 func TestAccessService_ReplaceRolePermissions_ChecksEveryChange(t *testing.T) {
-	// Unless a row says otherwise the role is manager without permissions, every permission the
-	// code uses is in the database, and the actor holds roles:update and users:read only.
 	tests := []struct {
 		name   string
 		role   uuid.UUID
@@ -637,10 +685,19 @@ func TestAccessService_ReplaceRolePermissions_ChecksEveryChange(t *testing.T) {
 			codes:  []string{usersRead},
 			want:   domain.ErrEscalation,
 		},
-		{name: "system role", role: superAdminUUID, codes: []string{usersRead}, want: domain.ErrSystemRole},
-		{name: "unknown role", role: uuid.New(), codes: []string{usersRead}, want: domain.ErrRoleNotFound},
 		{
-			// The request's cached copy still holds roles:update; the database no longer does.
+			name:  "system role",
+			role:  superAdminUUID,
+			codes: []string{usersRead},
+			want:  domain.ErrSystemRole,
+		},
+		{
+			name:  "unknown role",
+			role:  uuid.New(),
+			codes: []string{usersRead},
+			want:  domain.ErrRoleNotFound,
+		},
+		{
 			name:  "roles:update lost since the request",
 			codes: []string{usersRead},
 			holds: []string{usersRead},
@@ -729,8 +786,18 @@ func TestAccessService_DeleteRole_InvalidatesEveryoneWhenRoleHasManyUsers(t *tes
 		wantPerUser int
 		wantAll     int
 	}{
-		{"exactly maxUsersToInvalidate users", maxUsersToInvalidate, maxUsersToInvalidate, 0},
-		{"one user more than maxUsersToInvalidate", maxUsersToInvalidate + 1, 0, 1},
+		{
+			name:        "exactly maxUsersToInvalidate users",
+			users:       maxUsersToInvalidate,
+			wantPerUser: maxUsersToInvalidate,
+			wantAll:     0,
+		},
+		{
+			name:        "one user more than maxUsersToInvalidate",
+			users:       maxUsersToInvalidate + 1,
+			wantPerUser: 0,
+			wantAll:     1,
+		},
 	}
 
 	for _, tt := range tests {
@@ -776,15 +843,24 @@ func TestAccessService_DeleteRole_RejectsInvalidChanges(t *testing.T) {
 		holds []string
 		want  error
 	}{
-		{"system role", superAdminUUID, []string{domain.RolesDelete, usersRead}, domain.ErrSystemRole},
 		{
-			"role holding a permission the actor lacks",
-			managerUUID,
-			[]string{domain.RolesDelete, usersRead},
-			domain.ErrEscalation,
+			name:  "system role",
+			role:  superAdminUUID,
+			holds: []string{domain.RolesDelete, usersRead},
+			want:  domain.ErrSystemRole,
 		},
-		// The request's cached copy still holds roles:delete; the database no longer does.
-		{"roles:delete lost since the request", managerUUID, []string{usersRead}, actor.ErrForbidden},
+		{
+			name:  "role holding a permission the actor lacks",
+			role:  managerUUID,
+			holds: []string{domain.RolesDelete, usersRead},
+			want:  domain.ErrEscalation,
+		},
+		{
+			name:  "roles:delete lost since the request",
+			role:  managerUUID,
+			holds: []string{usersRead},
+			want:  actor.ErrForbidden,
+		},
 	}
 
 	for _, tt := range tests {
@@ -846,15 +922,12 @@ func TestAccessService_ListUserRoles_ReturnsRolesOfTheUser(t *testing.T) {
 }
 
 func TestAccessService_SetUserRoles_ReplacesRolesAndInvalidatesUser(t *testing.T) {
-	// super_admin grants users:delete, which the actor lacks: were the system role counted as a
-	// change, the call would fail with ErrEscalation.
 	lockedAdmin := superAdmin(usersDelete)
 	tests := []struct {
-		name    string
-		current []*domain.Role
-		wanted  []uuid.UUID
-		wantIDs []int64
-		// wantBefore and wantAfter are the role codes the audit entry records; system roles are left out.
+		name                  string
+		current               []*domain.Role
+		wanted                []uuid.UUID
+		wantIDs               []int64
 		wantBefore, wantAfter []string
 	}{
 		{
@@ -946,9 +1019,23 @@ func TestAccessService_SetUserRoles_RejectsInvalidChanges(t *testing.T) {
 			roles: []uuid.UUID{extraUUID},
 			want:  domain.ErrCannotChangeOwnRoles,
 		},
-		{name: "unknown role", user: targetUUID, roles: []uuid.UUID{uuid.New()}, want: domain.ErrRoleNotFound},
-		{name: "unknown user", user: uuid.New(), want: domain.ErrUserNotFound},
-		{name: "assign super_admin", user: targetUUID, roles: []uuid.UUID{superAdminUUID}, want: domain.ErrSystemRole},
+		{
+			name:  "unknown role",
+			user:  targetUUID,
+			roles: []uuid.UUID{uuid.New()},
+			want:  domain.ErrRoleNotFound,
+		},
+		{
+			name: "unknown user",
+			user: uuid.New(),
+			want: domain.ErrUserNotFound,
+		},
+		{
+			name:  "assign super_admin",
+			user:  targetUUID,
+			roles: []uuid.UUID{superAdminUUID},
+			want:  domain.ErrSystemRole,
+		},
 		{
 			name:  "assign a role holding an unheld permission",
 			user:  targetUUID,
@@ -1021,5 +1108,12 @@ func TestAccessService_SetUserRoles_RejectsInvalidChanges(t *testing.T) {
 
 			wantErr(t, err, tt.want)
 		})
+	}
+}
+
+func TestRoleCodePattern_MatchesDocs(t *testing.T) {
+	f, _ := reflect.TypeFor[v1dto.CreateRoleRequest]().FieldByName("Code")
+	if got := f.Tag.Get("pattern"); got != roleCodePattern.String() {
+		t.Errorf("CreateRoleRequest.Code pattern tag = %q, want %q", got, roleCodePattern.String())
 	}
 }

@@ -14,9 +14,6 @@ $$ LANGUAGE plpgsql;
 
 -- =============================================================================
 -- PERMISSIONS TABLE
--- Every permission the app knows, filled by the migrations (the app never writes it); the code
--- names them in each feature's domain/permission.go. Each feature's migration inserts its own
--- codes and grants them to super_admin.
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS permissions (
@@ -26,6 +23,9 @@ CREATE TABLE IF NOT EXISTS permissions (
 
     CONSTRAINT chk_permissions_code_format CHECK (code ~ '^[a-z_]+:[a-z_]+$')
 );
+
+COMMENT ON COLUMN permissions.code IS 'Unique permission key in <resource>:<action> snake_case format (e.g. users:read)';
+COMMENT ON COLUMN permissions.group_code IS 'Logical group name used to organize permissions in the UI/API (e.g. access, users)';
 
 -- =============================================================================
 -- ROLES TABLE
@@ -45,7 +45,10 @@ CREATE TABLE IF NOT EXISTS roles (
     CONSTRAINT chk_roles_code_format CHECK (code ~ '^[a-z_]+$')
 );
 
-COMMENT ON COLUMN roles.is_system IS 'System roles cannot be changed through the API; super_admin is granted every permission by the migrations';
+COMMENT ON COLUMN roles.uuid IS 'Public identifier exposed by the API; defaults to gen_random_uuid()';
+COMMENT ON COLUMN roles.code IS 'Unique role identifier in lowercase snake_case (^[a-z_]+$, e.g. super_admin)';
+COMMENT ON COLUMN roles.name IS 'Human-readable display name (e.g. Super Admin)';
+COMMENT ON COLUMN roles.is_system IS 'Default false; true marks a protected system role that cannot be modified or deleted via the API (super_admin is auto-granted every permission by migrations)';
 
 CREATE TRIGGER trg_roles_updated_at
     BEFORE UPDATE ON roles
@@ -65,6 +68,9 @@ CREATE TABLE IF NOT EXISTS role_permissions (
     CONSTRAINT fk_role_permissions_role FOREIGN KEY (role_id) REFERENCES roles (id) ON DELETE CASCADE,
     CONSTRAINT fk_role_permissions_permission FOREIGN KEY (permission_code) REFERENCES permissions (code) ON UPDATE CASCADE ON DELETE CASCADE
 );
+
+COMMENT ON COLUMN role_permissions.role_id IS 'References roles.id; rows are deleted when the role is deleted';
+COMMENT ON COLUMN role_permissions.permission_code IS 'References permissions.code; cascades on permission rename or deletion';
 
 CREATE INDEX IF NOT EXISTS idx_role_permissions_permission ON role_permissions (permission_code);
 

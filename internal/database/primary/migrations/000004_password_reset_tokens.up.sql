@@ -14,8 +14,10 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
     CONSTRAINT fk_password_reset_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
 
+COMMENT ON COLUMN password_reset_tokens.user_id IS 'References users.id; rows are deleted when the user is deleted';
 COMMENT ON COLUMN password_reset_tokens.hash IS 'SHA-256 hex of the emailed token; the raw token is never stored';
-COMMENT ON COLUMN password_reset_tokens.used_at IS 'Set when the token is used or superseded by a newer request';
+COMMENT ON COLUMN password_reset_tokens.expires_at IS 'Timestamp after which the reset token can no longer be consumed';
+COMMENT ON COLUMN password_reset_tokens.used_at IS 'Set when the token is consumed or superseded by a newer reset request; NULL means unused';
 
 CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_unused ON password_reset_tokens (user_id) WHERE used_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_expires_at ON password_reset_tokens (expires_at);

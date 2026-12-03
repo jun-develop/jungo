@@ -26,8 +26,7 @@ type PermissionGroupResponse struct {
 	Permissions []PermissionResponse `json:"permissions"`
 }
 
-// NewPermissionGroupResponseList converts permission groups to responses, naming each entry with
-// translate ("permission_group.<group>", "permission.<resource>.<action>").
+// NewPermissionGroupResponseList maps permission groups to responses with localized names via translate.
 func NewPermissionGroupResponseList(groups []domain.PermissionGroup, translate func(key string, args ...any) string) []PermissionGroupResponse {
 	return slicex.Map(groups, func(g domain.PermissionGroup) PermissionGroupResponse {
 		perms := slicex.Map(g.Permissions, func(p domain.Permission) PermissionResponse {

@@ -944,14 +944,12 @@ them, and review checks them.
   that names a file or a test must stay true.
 - **Tests**: service tests use Func-field fakes (`CreateFunc`, ...) and `t.Run` cases, named
   `Test<Type>_<Method>[_<Behaviour>]`. A fake never re-implements SQL: what the database decides
-  (login and refresh in PL/pgSQL, token cleanup) is not covered by service tests. A query whose
-  filtering is the point gets a repository test on a real database (`dbtest.Open`, which skips
-  unless `TEST_DATABASE_URL` is set, and `dbtest.InRollback`, which leaves nothing behind):
-  `TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/jungo_test?sslmode=disable go test ./...`.
-  See `TESTING.md`.
+  (login and refresh in PL/pgSQL, token cleanup) is not covered by service tests, and repositories
+  (SQL) are not tested. See `TESTING.md`.
 - **Migrations**: `NNNNNN_<what>.up.sql` with a matching `.down.sql`; permissions are inserted by
   migrations, never seeders; seeders hold development demo data only. Tables use the shared
-  `f_set_updated_at()` trigger.
+  `f_set_updated_at()` trigger and document column semantics, defaults, and value rules with
+  `COMMENT ON COLUMN` right after `CREATE TABLE`.
 
 Routes are collected automatically: any type implementing `router.Routes` (optionally also
 `router.Versioned`) that's provided into the `"routes"` Fx group gets mounted by

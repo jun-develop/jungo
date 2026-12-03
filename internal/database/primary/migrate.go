@@ -7,18 +7,17 @@ import (
 	"github.com/jun-develop/junkit/database/migrate"
 )
 
-// migrationsFS holds the schema the binary was built with, so production migrates without the
-// migrate CLI or the source tree.
+// migrationsFS embeds SQL migration files into the binary.
 //
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
-// functionsFS holds the idempotent SQL functions (CREATE OR REPLACE).
+// functionsFS embeds idempotent SQL function files (CREATE OR REPLACE).
 //
 //go:embed functions/*.sql
 var functionsFS embed.FS
 
-// Migrator returns the configured Migrator instance for the primary database.
+// Migrator returns the migrator configured for the primary database.
 //
 // Usage:
 //
@@ -27,37 +26,27 @@ func (d *DB) Migrator() *migrate.Migrator {
 	return migrate.New(d.DB, migrationsFS, migrate.WithFunctionsFS(functionsFS))
 }
 
-// Migrate applies all pending migrations in a new batch and updates SQL functions.
-// If steps is provided and > 0, it applies at most that many migrations.
+// Migrate applies pending migrations (limited by steps if > 0) and updates SQL functions.
 //
 // Usage:
 //
 //	applied, err := db.Migrate(ctx)
-//
-// Or apply a specific number of steps:
-//
-//	applied, err := db.Migrate(ctx, 1)
+//	applied, err := db.Migrate(ctx, 1) // apply 1 step
 func (d *DB) Migrate(ctx context.Context, steps ...int) ([]string, error) {
 	return d.Migrator().Migrate(ctx, steps...)
 }
 
-// Rollback undoes migrations: the last batch if rollbackBatch is true,
-// or the last N migrations specified by steps (defaulting to 1).
+// Rollback reverts the last batch when rollbackBatch is true, or the last N steps (default 1).
 //
 // Usage:
 //
-// Roll back the latest batch:
-//
-//	reverted, err := db.Rollback(ctx, 0, true)
-//
-// Or roll back specific number of steps:
-//
-//	reverted, err := db.Rollback(ctx, 1, false)
+//	reverted, err := db.Rollback(ctx, 0, true)  // last batch
+//	reverted, err := db.Rollback(ctx, 1, false) // 1 step
 func (d *DB) Rollback(ctx context.Context, steps int, rollbackBatch bool) ([]string, error) {
 	return d.Migrator().Rollback(ctx, steps, rollbackBatch)
 }
 
-// Status returns the list of all migrations and their execution status.
+// Status returns all migrations and their execution status.
 //
 // Usage:
 //

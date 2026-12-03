@@ -16,8 +16,7 @@ import (
 	v1dto "jungo/internal/features/user/dto/v1"
 )
 
-// MaxAvatarFileSize caps an uploaded avatar at 5MB; the route's body limit (see UserRoutes.BodyLimits)
-// is derived from it.
+// MaxAvatarFileSize caps an uploaded avatar at 5 MB (used to derive UserRoutes.BodyLimits).
 const MaxAvatarFileSize = 5 << 20
 
 // avatarRule is what UploadAvatar accepts: a JPEG, PNG or WebP image up to MaxAvatarFileSize.
@@ -136,8 +135,7 @@ func (h *UserHandler) DeleteAvatar(ctx *gin.Context) {
 	}
 }
 
-// UpdateMe handles PATCH /auth/me: the logged-in user changes their own profile, which needs no
-// permission.
+// UpdateMe handles PATCH /auth/me (logged-in user updates their own profile).
 func (h *UserHandler) UpdateMe(ctx *gin.Context) {
 	var req v1dto.UpdateMeRequest
 	if !validation.BindJSON(ctx, h.responder, h.validator, &req) {

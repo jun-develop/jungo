@@ -30,13 +30,12 @@ func (t TokenType) String() string {
 
 // Revocation reasons (auth_tokens.revoked_reason).
 const (
-	RevokedReasonLogout        = "logout"
-	RevokedReasonRefresh       = "refresh"
-	RevokedReasonReuse         = "reuse"
-	RevokedReasonAdmin         = "admin"
-	RevokedReasonUserDisabled  = "user_disabled"
-	RevokedReasonPasswordReset = "password_reset"
-	// RevokedReasonPasswordChange ends the other sessions of a user who changed their password.
+	RevokedReasonLogout         = "logout"
+	RevokedReasonRefresh        = "refresh"
+	RevokedReasonReuse          = "reuse"
+	RevokedReasonAdmin          = "admin"
+	RevokedReasonUserDisabled   = "user_disabled"
+	RevokedReasonPasswordReset  = "password_reset"
 	RevokedReasonPasswordChange = "password_change"
 )
 
@@ -101,8 +100,6 @@ type Session struct {
 	Access  TokenState
 	Refresh TokenState
 
-	// Permissions are read with the session; json:"-" keeps them out of the session cache, so a
-	// cached session never serves codes that changed since (the Guard reloads them instead).
 	Permissions []string `json:"-"`
 }
 
@@ -114,9 +111,7 @@ type Identity struct {
 	FamilyUUID uuid.UUID
 	TokenUUID  uuid.UUID
 	ExpiresAt  time.Time
-
-	// Session is the session the access token belongs to (for /auth/me).
-	Session *Session
+	Session    *Session
 }
 
 // SubjectID implements middleware.Subject.
@@ -129,8 +124,7 @@ func (i *Identity) SubjectUUID() uuid.UUID {
 	return i.UserUUID
 }
 
-// Permissions implements middleware.PermissionCarrier. ok is false when the session came from the
-// cache: the Guard then loads the codes itself, through the permission cache.
+// Permissions implements middleware.PermissionCarrier (ok is false on cache hit so Guard loads them).
 func (i *Identity) Permissions() (codes []string, ok bool) {
 	if i.Session == nil || i.Session.Permissions == nil {
 		return nil, false
@@ -198,8 +192,7 @@ type TokenPair struct {
 	RefreshExpiresAt time.Time
 }
 
-// NewSessionParams holds the hashed token pair and client metadata to persist. RefreshSession
-// ignores UserID and FamilyUUID: it takes them from the refresh token.
+// NewSessionParams holds hashed tokens and client metadata (RefreshSession ignores UserID/FamilyUUID).
 type NewSessionParams struct {
 	UserID           int64
 	FamilyUUID       uuid.UUID
@@ -233,8 +226,7 @@ type PasswordResetOwner struct {
 	UserUUID uuid.UUID
 }
 
-// UserProvider reads and updates users for authentication; implemented by an adapter over the
-// user feature. Both return ErrUserNotFound for an unknown or deleted user.
+// UserProvider reads and updates user credentials (returns ErrUserNotFound if missing or deleted).
 type UserProvider interface {
 	GetCredentialsByEmail(ctx context.Context, email string) (*Credentials, error)
 	SetPasswordHash(ctx context.Context, userID int64, passwordHash string) error
@@ -251,9 +243,7 @@ type AuthRepository interface {
 	RevokeFamilyByHash(ctx context.Context, hash, reason string) (uuid.UUID, error)
 	RevokeAllByHash(ctx context.Context, hash, reason string) ([]uuid.UUID, error)
 	RevokeAllForUser(ctx context.Context, userUUID uuid.UUID, reason string) ([]uuid.UUID, error)
-	// RevokeUserSession revokes one active session of the user, or returns ErrSessionNotFound.
 	RevokeUserSession(ctx context.Context, userID int64, familyUUID uuid.UUID, reason string) error
-	// RevokeOtherSessions revokes every session of the user but keep and returns the revoked families.
 	RevokeOtherSessions(ctx context.Context, userID int64, keep uuid.UUID, reason string) ([]uuid.UUID, error)
 	ListActiveSessions(ctx context.Context, userID int64) ([]*SessionSummary, error)
 	CleanupTokens(ctx context.Context, before time.Time) (int64, error)

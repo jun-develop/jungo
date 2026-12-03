@@ -47,10 +47,7 @@ type resetEmailData struct {
 	Minutes int
 }
 
-// ForgotPassword emails a single-use reset link when email belongs to an active user. Every email,
-// registered or not, gets the same answer after the same single lookup: the token is stored and the
-// email rendered and sent in the background, so neither the response nor its timing reveals which
-// emails are registered.
+// ForgotPassword emails a single-use reset link in the background for active users (same response for any email).
 //
 // Flow: check setup -> throttle IP + email -> look up user -> [background: store token hash -> send email]
 func (s *AuthService) ForgotPassword(ctx context.Context, email string, meta domain.Metadata) error {
@@ -85,8 +82,7 @@ func (s *AuthService) ForgotPassword(ctx context.Context, email string, meta dom
 	return nil
 }
 
-// ResetPassword sets a new password with a token from ForgotPassword and ends every session of the
-// user, in one transaction: either all of it happens or none, and the token can be used again.
+// ResetPassword consumes a reset token, updates the password, and revokes all sessions in one transaction.
 //
 // Flow: check length -> [consume token -> hash password -> save hash -> revoke every session] (tx) -> drop cached sessions
 func (s *AuthService) ResetPassword(ctx context.Context, token, password string) error {
@@ -153,9 +149,7 @@ func (s *AuthService) sendResetLink(ctx context.Context, creds *domain.Credentia
 	return nil
 }
 
-// passwordResetSetup parses AUTH_PASSWORD_RESET_URL and returns why password reset cannot reach
-// users, or nil. In development MAIL_DRIVER=log is allowed: the email, link included, is written
-// to the log.
+// passwordResetSetup validates AUTH_PASSWORD_RESET_URL and mail config (MAIL_DRIVER=log allowed in dev only).
 func passwordResetSetup(cfg *config.Config, hasMailer, mailLog bool) (*url.URL, error) {
 	switch {
 	case cfg.Auth.PasswordResetURL == "":

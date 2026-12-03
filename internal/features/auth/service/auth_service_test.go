@@ -396,8 +396,14 @@ func TestAuthService_Login_RejectsInvalidCredentialsTheSameWay(t *testing.T) {
 		name  string
 		email string
 	}{
-		{"wrong password", "jane@example.com"},
-		{"unknown email", "ghost@example.com"},
+		{
+			name:  "wrong password",
+			email: "jane@example.com",
+		},
+		{
+			name:  "unknown email",
+			email: "ghost@example.com",
+		},
 	}
 
 	for _, tt := range tests {
@@ -418,8 +424,16 @@ func TestAuthService_Login_ChecksStatusOnlyAfterPassword(t *testing.T) {
 		password string
 		want     error
 	}{
-		{"inactive user, wrong password", "nope", domain.ErrInvalidCredentials},
-		{"inactive user, right password", testPassword, domain.ErrUserInactive},
+		{
+			name:     "inactive user, wrong password",
+			password: "nope",
+			want:     domain.ErrInvalidCredentials,
+		},
+		{
+			name:     "inactive user, right password",
+			password: testPassword,
+			want:     domain.ErrUserInactive,
+		},
 	}
 
 	for _, tt := range tests {
@@ -914,13 +928,41 @@ func TestAuthService_Refresh_MapsRefreshStatus(t *testing.T) {
 		want            error
 		wantInvalidated bool
 	}{
-		{domain.RefreshRotated, nil, true},
-		{domain.RefreshReused, domain.ErrTokenReused, true},
-		{domain.RefreshNotFound, domain.ErrInvalidToken, false},
-		{domain.RefreshInvalidType, domain.ErrInvalidTokenType, false},
-		{domain.RefreshUserInactive, domain.ErrUserInactive, false},
-		{domain.RefreshRevoked, domain.ErrTokenRevoked, false},
-		{domain.RefreshExpired, domain.ErrTokenExpired, false},
+		{
+			status:          domain.RefreshRotated,
+			want:            nil,
+			wantInvalidated: true,
+		},
+		{
+			status:          domain.RefreshReused,
+			want:            domain.ErrTokenReused,
+			wantInvalidated: true,
+		},
+		{
+			status:          domain.RefreshNotFound,
+			want:            domain.ErrInvalidToken,
+			wantInvalidated: false,
+		},
+		{
+			status:          domain.RefreshInvalidType,
+			want:            domain.ErrInvalidTokenType,
+			wantInvalidated: false,
+		},
+		{
+			status:          domain.RefreshUserInactive,
+			want:            domain.ErrUserInactive,
+			wantInvalidated: false,
+		},
+		{
+			status:          domain.RefreshRevoked,
+			want:            domain.ErrTokenRevoked,
+			wantInvalidated: false,
+		},
+		{
+			status:          domain.RefreshExpired,
+			want:            domain.ErrTokenExpired,
+			wantInvalidated: false,
+		},
 	}
 
 	for _, tt := range tests {

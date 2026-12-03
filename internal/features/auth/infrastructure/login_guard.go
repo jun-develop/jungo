@@ -32,9 +32,7 @@ type LoginGuardParams struct {
 	Telegram  telegram.Client `optional:"true"`
 }
 
-// LoginGuard implements domain.LoginGuard with fixed-window counters per client IP: a short-window
-// counter of every attempt, cleared on success, and a blacklist counter of failures only. Logins
-// are not counted per email: anyone could then lock any account out by failing on purpose.
+// LoginGuard throttles and blacklists login attempts per client IP using fixed-window counters.
 type LoginGuard struct {
 	counters cache.Cache[int64]
 	cfg      config.AuthConfig
@@ -42,9 +40,7 @@ type LoginGuard struct {
 	env      string
 	logger   *zap.Logger
 	telegram telegram.Client
-
-	// alerts tracks Telegram alerts still sending, so shutdown waits for them.
-	alerts sync.WaitGroup
+	alerts   sync.WaitGroup
 }
 
 // NewLoginGuard creates a LoginGuard; it counts in memory when Redis is disabled.
@@ -65,8 +61,7 @@ func NewLoginGuard(p LoginGuardParams) *LoginGuard {
 	return g
 }
 
-// Attempt implements domain.LoginGuard; it returns ErrIPBlocked or ErrTooManyAttempts when blocked.
-// A cache error refuses the attempt, so an outage cannot turn throttling off.
+// Attempt reserves a login attempt for ip, failing closed on cache errors or returning ErrIPBlocked/ErrTooManyAttempts.
 func (g *LoginGuard) Attempt(ctx context.Context, ip string) (int64, error) {
 	if failures, _ := g.counters.Get(ctx, ipBlacklistKey(ip)); failures >= g.cfg.LoginBlacklistAttempts {
 		return 0, domain.ErrIPBlocked
@@ -101,17 +96,14 @@ func (g *LoginGuard) RecordFailure(ctx context.Context, ip string) {
 	}
 }
 
-// RecordSuccess implements domain.LoginGuard; it clears the short-window counter but keeps the
-// blacklist counter, so logging into an attacker-owned account cannot reset it.
+// RecordSuccess clears the short-window attempt counter for ip while keeping the blacklist counter.
 func (g *LoginGuard) RecordSuccess(ctx context.Context, ip string) {
 	if err := g.counters.Delete(ctx, ipAttemptsKey(ip)); err != nil {
 		g.logger.Warn("login guard: clear attempts failed", zap.Error(err))
 	}
 }
 
-// AttemptPasswordReset implements domain.LoginGuard; it counts every request per IP, then per
-// email whether or not the email is registered, and returns ErrTooManyResetRequests over either
-// limit. This caps the emails one client can make us send. A cache error refuses the request.
+// AttemptPasswordReset enforces per-IP and per-email reset limits (fails closed on cache errors).
 func (g *LoginGuard) AttemptPasswordReset(ctx context.Context, ip, email string) error {
 	perIP, err := g.incr(ctx, resetIPKey(ip), g.cfg.PasswordResetWindow)
 	if err != nil {
@@ -198,8 +190,7 @@ func resetIPKey(ip string) string {
 	return "auth:reset:ip:" + security.ClientKey(ip)
 }
 
-// resetEmailKey returns the password reset counter key for email (hashed, so addresses are not
-// stored).
+// resetEmailKey returns the password reset counter key for email (hashed to avoid storing raw emails).
 func resetEmailKey(email string) string {
 	return "auth:reset:email:" + security.HashToken(strings.ToLower(strings.TrimSpace(email)))
 }

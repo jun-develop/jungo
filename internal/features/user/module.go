@@ -35,7 +35,6 @@ var Module = fx.Module("user",
 			fx.As(new(domain.CredentialStore)),
 		),
 	),
-	// Permission codes this feature checks; AccessService receives every feature's codes.
 	fx.Provide(
 		fx.Annotate(
 			func() []string { return domain.Permissions },

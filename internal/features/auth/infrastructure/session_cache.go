@@ -12,8 +12,7 @@ import (
 	"jungo/internal/features/auth/domain"
 )
 
-// SessionCache implements domain.SessionCache on a cache.Invalidatable whose markers are the
-// session's family and its user: invalidating either makes every cached session under it a miss.
+// SessionCache caches sessions with per-family and per-user invalidation markers.
 type SessionCache struct {
 	sessions *cache.Invalidatable[*domain.Session]
 	logger   *zap.Logger
@@ -27,8 +26,7 @@ func NewSessionCache(s *cache.Store, cfg *config.Config, logger *zap.Logger) *Se
 	}
 }
 
-// GetOrLoad implements domain.SessionCache; it returns a copy of the cached session, or calls load
-// and caches the result on a miss.
+// GetOrLoad returns a copy of the cached session, or calls load and caches it on a miss.
 func (c *SessionCache) GetOrLoad(ctx context.Context, hash string, load func() (*domain.Session, error)) (*domain.Session, error) {
 	session, hit, err := c.sessions.GetOrLoad(ctx, sessionKey(hash), func(s *domain.Session) []string {
 		if s == nil {
@@ -42,14 +40,13 @@ func (c *SessionCache) GetOrLoad(ctx context.Context, hash string, load func() (
 	}
 
 	copied := *session
-	// Cached codes could be stale; the Guard reloads them through the permission cache.
+
 	copied.Permissions = nil
 
 	return &copied, nil
 }
 
-// InvalidateFamilies implements domain.SessionCache; it marks every cached session of the families
-// stale. A missed marker keeps them valid until their TTL.
+// InvalidateFamilies marks cached sessions for the given families stale.
 func (c *SessionCache) InvalidateFamilies(ctx context.Context, familyUUIDs ...uuid.UUID) {
 	for _, family := range familyUUIDs {
 		if family == uuid.Nil {
@@ -62,8 +59,7 @@ func (c *SessionCache) InvalidateFamilies(ctx context.Context, familyUUIDs ...uu
 	}
 }
 
-// InvalidateUser implements domain.SessionCache; it marks every cached session of the user stale,
-// e.g. after their profile changed. A missed marker keeps them valid until their TTL.
+// InvalidateUser marks all cached sessions of userUUID stale.
 func (c *SessionCache) InvalidateUser(ctx context.Context, userUUID uuid.UUID) {
 	if err := c.sessions.Invalidate(ctx, userKey(userUUID)); err != nil {
 		c.logger.Error("session cache: invalidate user failed", zap.String("user_uuid", userUUID.String()), zap.Error(err))

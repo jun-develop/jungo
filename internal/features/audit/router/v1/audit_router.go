@@ -42,14 +42,21 @@ func (r *AuditRoutes) Register(group *gin.RouterGroup) {
 	logs.GET("", r.guard.Can(r.handler.ListAuditLogs, domain.AuditLogsRead))
 }
 
-// Docs implements router.Documented; it describes every route Register adds (the API docs at /docs).
+// Docs implements router.Documented.
 func (r *AuditRoutes) Docs() []apidoc.Route {
 	return []apidoc.Route{
 		{
-			ID: "listAuditLogs", Method: http.MethodGet, Path: "/audit-logs", Summary: "List audit entries",
+			ID:          "listAuditLogs",
+			Method:      http.MethodGet,
+			Path:        "/audit-logs",
+			Summary:     "List audit entries",
 			Description: "Newest first unless sort_order=asc. Each entry carries its actor and a label of its entity, so a client needs no other read to show it.",
-			Query:       v1dto.ListAuditLogsRequest{}, Response: v1dto.AuditLogResponse{}, Paginated: true,
-			Errors: []*response.AppError{domain.ErrEntityTypeRequired},
+			Query:       v1dto.ListAuditLogsRequest{},
+			Response:    v1dto.AuditLogResponse{},
+			Paginated:   true,
+			Errors: []*response.AppError{
+				domain.ErrEntityTypeRequired,
+			},
 		},
 	}
 }

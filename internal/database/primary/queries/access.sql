@@ -14,9 +14,7 @@ INSERT INTO roles (code, name) VALUES ($1, $2)
 RETURNING *;
 
 -- name: ListRoles :many
--- Every role, or only those in uuids when it is not null, with permissions; user_count is counted
--- only when count_users is true (0 otherwise), so lookups made under a lock skip the count. It counts
--- non-deleted users: a soft-deleted user keeps its user_roles rows.
+-- Lists roles (filtered by uuids if set) with permissions and active user count (0 when count_users is false).
 SELECT
     r.id, r.uuid, r.code, r.name, r.is_system, r.created_at, r.updated_at,
     COALESCE(
@@ -33,8 +31,7 @@ WHERE sqlc.narg(uuids)::uuid[] IS NULL OR r.uuid = ANY(sqlc.narg(uuids)::uuid[])
 ORDER BY r.is_system DESC, r.code;
 
 -- name: ListRolesPage :many
--- A page of roles with permissions and user count (non-deleted users), matching search on code or
--- name, sorted by sort_by (name, code, created_at or user_count; ties broken by id).
+-- Paginates roles with permissions and active user count; filters by code/name and sorts by sort_by.
 SELECT * FROM (
     SELECT
         r.id, r.uuid, r.code, r.name, r.is_system, r.created_at, r.updated_at,

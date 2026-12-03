@@ -12,8 +12,7 @@ import (
 	"jungo/internal/features/auth/domain"
 )
 
-// CleanupTokensCommand deletes tokens expired or revoked before the retention window. Exchanged
-// refresh tokens stay until they would have expired, so their reuse is still detected.
+// CleanupTokensCommand deletes expired/revoked tokens past retention (keeping unexpired rotated refresh tokens).
 //
 // Usage:
 //

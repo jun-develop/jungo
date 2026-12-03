@@ -49,7 +49,9 @@ CREATE TABLE IF NOT EXISTS {{.Table}} (
     CONSTRAINT chk_{{.Table}}_status CHECK (status IN (1, 2))
 );
 
-COMMENT ON COLUMN {{.Table}}.status IS '1 = active, 2 = inactive';
+COMMENT ON COLUMN {{.Table}}.uuid IS 'Public identifier exposed by the API; defaults to gen_random_uuid()';
+COMMENT ON COLUMN {{.Table}}.status IS '1 = active (default), 2 = inactive';
+COMMENT ON COLUMN {{.Table}}.deleted_at IS 'Soft-delete timestamp; NULL means the row is not deleted';
 
 -- List pages active rows by (created_at, id).
 CREATE INDEX IF NOT EXISTS idx_{{.Table}}_active_created_at ON {{.Table}} (created_at, id) WHERE deleted_at IS NULL;
@@ -97,8 +99,7 @@ RETURNING *;
 SELECT * FROM {{.Table}} WHERE uuid = $1 AND deleted_at IS NULL;
 
 -- name: List{{.PascalPlural}}Newest :many
--- Newest first. One query per direction, so both page through idx_{{.Table}}_active_created_at. No
--- count(*) OVER(): it makes Postgres read and sort every matching row to return one page.
+-- Lists active {{.PluralWords}} (newest first) filtered by optional search.
 SELECT * FROM {{.Table}}
 WHERE deleted_at IS NULL
   AND (sqlc.arg(search)::text = '' OR name ILIKE '%' || sqlc.arg(search) || '%')
@@ -149,8 +150,7 @@ var {{.Camel}}StatusNames = map[int16]string{
 	{{.Pascal}}StatusInactive: "inactive",
 }
 
-// {{.Pascal}}StatusName returns the API name of a status code. chk_{{.Table}}_status keeps every
-// stored status in {{.Camel}}StatusNames.
+// {{.Pascal}}StatusName returns the API name for a status code.
 func {{.Pascal}}StatusName(status int16) string {
 	return {{.Camel}}StatusNames[status]
 }
@@ -309,9 +309,17 @@ func (r *{{.Pascal}}Repository) List(ctx context.Context, filter domain.{{.Pasca
 	var rows []sqlc.{{.Model}}
 	var err error
 	if filter.SortOrder == "asc" {
-		rows, err = queries.List{{.PascalPlural}}Oldest(ctx, sqlc.List{{.PascalPlural}}OldestParams{Search: search, Limit: filter.Limit, Offset: filter.Offset})
+		rows, err = queries.List{{.PascalPlural}}Oldest(ctx, sqlc.List{{.PascalPlural}}OldestParams{
+			Search: search,
+			Limit:  filter.Limit,
+			Offset: filter.Offset,
+		})
 	} else {
-		rows, err = queries.List{{.PascalPlural}}Newest(ctx, sqlc.List{{.PascalPlural}}NewestParams{Search: search, Limit: filter.Limit, Offset: filter.Offset})
+		rows, err = queries.List{{.PascalPlural}}Newest(ctx, sqlc.List{{.PascalPlural}}NewestParams{
+			Search: search,
+			Limit:  filter.Limit,
+			Offset: filter.Offset,
+		})
 	}
 
 	if err != nil {
@@ -386,8 +394,7 @@ import (
 	"{{.Module}}/internal/features/{{.Name}}/domain"
 )
 
-// {{.Pascal}}Service implements domain.{{.Pascal}}Service. Every route requires its permission
-// (see the router), so the methods do no permission check of their own.
+// {{.Pascal}}Service implements domain.{{.Pascal}}Service (route permissions enforced by Guard).
 type {{.Pascal}}Service struct {
 	repo domain.{{.Pascal}}Repository
 }
@@ -523,7 +530,11 @@ func Test{{.Pascal}}Service_Get{{.Pascal}}_ReturnsFromRepository(t *testing.T) {
 }
 
 func Test{{.Pascal}}Service_List{{.PascalPlural}}_PassesFilter(t *testing.T) {
-	filter := domain.{{.Pascal}}ListFilter{Search: "widget", Limit: 10, SortOrder: "desc"}
+	filter := domain.{{.Pascal}}ListFilter{
+		Search:    "widget",
+		Limit:     10,
+		SortOrder: "desc",
+	}
 	want := &domain.{{.Pascal}}{UUID: uuid.New(), Name: "widget"}
 	var asked domain.{{.Pascal}}ListFilter
 	repo := &fake{{.Pascal}}Repository{
@@ -634,8 +645,7 @@ import (
 	"{{.Module}}/internal/features/{{.Name}}/domain"
 )
 
-// fake{{.Pascal}}Repository is a domain.{{.Pascal}}Repository whose answers each test sets through the
-// Func fields. Calling a method whose Func is nil panics, so a test sets exactly the calls it expects.
+// fake{{.Pascal}}Repository is a Func-field fake for domain.{{.Pascal}}Repository (nil Func panics).
 type fake{{.Pascal}}Repository struct {
 	CreateFunc    func(ctx context.Context, input domain.Create{{.Pascal}}Input) (*domain.{{.Pascal}}, error)
 	GetByUUIDFunc func(ctx context.Context, uid uuid.UUID) (*domain.{{.Pascal}}, error)
@@ -733,7 +743,10 @@ func ToUpdate{{.Pascal}}Input(req Update{{.Pascal}}Request) domain.Update{{.Pasc
 		}
 	}
 
-	return domain.Update{{.Pascal}}Input{Name: req.Name, Status: status}
+	return domain.Update{{.Pascal}}Input{
+		Name:   req.Name,
+		Status: status,
+	}
 }
 
 // List{{.PascalPlural}}Request binds query parameters for listing {{.PluralWords}}, ordered by creation time.
@@ -948,18 +961,56 @@ func (r *{{.Pascal}}Routes) Register(group *gin.RouterGroup) {
 	{{.Camel}}Group.DELETE("/:uuid", r.guard.Can(r.handler.Delete{{.Pascal}}, domain.{{.PascalPlural}}Delete))
 }
 
-// Docs implements router.Documented; it describes every route Register adds (the API docs at /docs).
+// Docs implements router.Documented.
 func (r *{{.Pascal}}Routes) Docs() []apidoc.Route {
 	item := v1dto.{{.Pascal}}Response{}
-	notFound := []*response.AppError{domain.Err{{.Pascal}}NotFound}
+	notFound := []*response.AppError{
+		domain.Err{{.Pascal}}NotFound,
+	}
 
-	// Errors lists what the handler and service answer; the router adds the middlewares' own.
 	return []apidoc.Route{
-		{ID: "create{{.Pascal}}", Method: http.MethodPost, Path: "/{{.Plural}}", Summary: "Create a {{.Name}}", Body: v1dto.Create{{.Pascal}}Request{}, Status: http.StatusCreated, Response: item},
-		{ID: "list{{.PascalPlural}}", Method: http.MethodGet, Path: "/{{.Plural}}", Summary: "List {{.Plural}}", Query: v1dto.List{{.PascalPlural}}Request{}, Response: item, Paginated: true},
-		{ID: "get{{.Pascal}}", Method: http.MethodGet, Path: "/{{.Plural}}/:uuid", Summary: "Get a {{.Name}}", Response: item, Errors: notFound},
-		{ID: "update{{.Pascal}}", Method: http.MethodPatch, Path: "/{{.Plural}}/:uuid", Summary: "Update a {{.Name}}", Body: v1dto.Update{{.Pascal}}Request{}, Response: item, Errors: notFound},
-		{ID: "delete{{.Pascal}}", Method: http.MethodDelete, Path: "/{{.Plural}}/:uuid", Summary: "Delete a {{.Name}}", Errors: notFound},
+		{
+			ID:       "create{{.Pascal}}",
+			Method:   http.MethodPost,
+			Path:     "/{{.Plural}}",
+			Summary:  "Create a {{.Name}}",
+			Body:     v1dto.Create{{.Pascal}}Request{},
+			Status:   http.StatusCreated,
+			Response: item,
+		},
+		{
+			ID:        "list{{.PascalPlural}}",
+			Method:    http.MethodGet,
+			Path:      "/{{.Plural}}",
+			Summary:   "List {{.Plural}}",
+			Query:     v1dto.List{{.PascalPlural}}Request{},
+			Response:  item,
+			Paginated: true,
+		},
+		{
+			ID:       "get{{.Pascal}}",
+			Method:   http.MethodGet,
+			Path:     "/{{.Plural}}/:uuid",
+			Summary:  "Get a {{.Name}}",
+			Response: item,
+			Errors:   notFound,
+		},
+		{
+			ID:       "update{{.Pascal}}",
+			Method:   http.MethodPatch,
+			Path:     "/{{.Plural}}/:uuid",
+			Summary:  "Update a {{.Name}}",
+			Body:     v1dto.Update{{.Pascal}}Request{},
+			Response: item,
+			Errors:   notFound,
+		},
+		{
+			ID:      "delete{{.Pascal}}",
+			Method:  http.MethodDelete,
+			Path:    "/{{.Plural}}/:uuid",
+			Summary: "Delete a {{.Name}}",
+			Errors:  notFound,
+		},
 	}
 }
 `

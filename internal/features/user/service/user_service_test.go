@@ -150,7 +150,6 @@ func TestUserService_CreateUser_HashesPasswordAndMapsErrors(t *testing.T) {
 	})
 
 	t.Run("30 characters but 90 bytes", func(t *testing.T) {
-		// CreateFunc is nil: storing anything would panic.
 		svc := newTestService(t, UserServiceParams{Repo: &fakeUserRepository{}})
 
 		_, err := svc.CreateUser(context.Background(), domain.CreateUserInput{Password: strings.Repeat("ệ", 30)})
@@ -197,8 +196,14 @@ func TestUserService_GetUser_ReturnsUserToSelfOrReader(t *testing.T) {
 		name string
 		ctx  context.Context
 	}{
-		{"user reads themself", asActor(userID)},
-		{"holder of users:read reads another user", asActor(actorUUID, domain.UsersRead)},
+		{
+			name: "user reads themself",
+			ctx:  asActor(userID),
+		},
+		{
+			name: "holder of users:read reads another user",
+			ctx:  asActor(actorUUID, domain.UsersRead),
+		},
 	}
 
 	for _, tt := range tests {
@@ -234,18 +239,22 @@ func TestUserService_GetUser_HidesUserFromUnauthorizedActors(t *testing.T) {
 		name string
 		ctx  context.Context
 	}{
-		{"no actor in the request", context.Background()},
-		{"other user without users:read", asActor(actorUUID)},
+		{
+			name: "no actor in the request",
+			ctx:  context.Background(),
+		},
+		{
+			name: "other user without users:read",
+			ctx:  asActor(actorUUID),
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// GetByUUIDFunc is nil: querying the repository would panic.
 			svc := newTestService(t, UserServiceParams{Repo: &fakeUserRepository{}})
 
 			_, err := svc.GetUser(tt.ctx, uuid.New())
 
-			// The user's existence must stay hidden.
 			wantErr(t, err, domain.ErrUserNotFound)
 		})
 	}
@@ -364,7 +373,7 @@ func TestUserService_UpdateUser_UpdatesActiveUserWithoutRevoking(t *testing.T) {
 			return want, nil
 		},
 	}
-	// RevokeUserSessionsFunc is nil: revoking an active user's sessions would panic.
+
 	sessions := &fakeSessionRevoker{}
 	audit := &fakeRecorder{}
 	svc := newTestService(t, UserServiceParams{Repo: repo, Sessions: sessions, Audit: audit})
@@ -387,7 +396,6 @@ func TestUserService_UpdateUser_UpdatesActiveUserWithoutRevoking(t *testing.T) {
 		t.Errorf("UpdateUser() = %v, want %v", got, want)
 	}
 
-	// Cached sessions carry the profile, so they are dropped even when no session is revoked.
 	if !slices.Equal(sessions.invalidated, []uuid.UUID{userID}) {
 		t.Errorf("invalidated users = %v, want [%v]", sessions.invalidated, userID)
 	}
@@ -396,7 +404,6 @@ func TestUserService_UpdateUser_UpdatesActiveUserWithoutRevoking(t *testing.T) {
 		t.Fatalf("audit entries = %+v, want one", audit.entries)
 	}
 
-	// The audit log keeps only the values that differ; the status is recorded by its API name.
 	e := audit.entries[0]
 	if e.Action != "update" || e.EntityID != userID.String() || e.Before["first_name"] != "Old" || e.After["first_name"] != "New" ||
 		e.Before["status"] != "active" || e.After["status"] != "active" {
@@ -485,7 +492,6 @@ func TestUserService_UpdateUser_PropagatesRepositoryErrors(t *testing.T) {
 	})
 
 	t.Run("current values unreadable", func(t *testing.T) {
-		// UpdateFunc is nil: updating without the values it replaces would panic.
 		repo := &fakeUserRepository{
 			GetByUUIDFunc: func(context.Context, uuid.UUID) (*domain.User, error) { return nil, errDB },
 		}
@@ -497,7 +503,6 @@ func TestUserService_UpdateUser_PropagatesRepositoryErrors(t *testing.T) {
 	})
 
 	t.Run("target row lock fails", func(t *testing.T) {
-		// UpdateFunc is nil: updating after a failed lock would panic.
 		repo := &fakeUserRepository{
 			LockByUUIDFunc: func(context.Context, uuid.UUID) (int64, error) { return 0, errDB },
 		}
@@ -592,7 +597,7 @@ func TestUserService_UpdateUser_LetsUsersEditThemselves(t *testing.T) {
 			return &domain.User{UUID: uid, FirstName: deref(in.FirstName), Status: domain.UserStatusActive}, nil
 		},
 	}
-	// The actor holds no permission at all: being the user is enough.
+
 	svc := newTestService(t, UserServiceParams{Repo: repo, Sessions: &fakeSessionRevoker{}})
 
 	_, err := svc.UpdateUser(asActor(self), self, domain.UpdateUserInput{FirstName: new("Ann")})
@@ -643,7 +648,6 @@ func TestUserService_DeleteUser_DeletesAndRevokesSessions(t *testing.T) {
 	})
 
 	t.Run("repository delete fails", func(t *testing.T) {
-		// The session revoker's Func is nil: revoking after a failed delete would panic.
 		repo := &fakeUserRepository{
 			GetByUUIDFunc: noAvatar,
 			DeleteFunc:    func(context.Context, uuid.UUID) error { return errDB },
@@ -656,7 +660,6 @@ func TestUserService_DeleteUser_DeletesAndRevokesSessions(t *testing.T) {
 }
 
 func TestUserService_DeleteUser_StopsWhenLookupFails(t *testing.T) {
-	// DeleteFunc and the session revoker's Func are nil: deleting or revoking would panic.
 	repo := &fakeUserRepository{
 		GetByUUIDFunc: func(context.Context, uuid.UUID) (*domain.User, error) { return nil, errDB },
 	}
@@ -705,7 +708,6 @@ func TestUserService_DeleteUser_LogsAvatarDeleteFailure(t *testing.T) {
 
 	err := svc.DeleteUser(asManager(), uuid.New())
 
-	// A leftover avatar file must not fail the deletion.
 	if err != nil {
 		t.Fatalf("DeleteUser() error = %v, want nil", err)
 	}
@@ -835,7 +837,6 @@ func TestUserService_UploadAvatar_ReplacesStoredFile(t *testing.T) {
 			t.Errorf("stored avatar URL = %q, want new/avatar.png", storedURL)
 		}
 
-		// The old file is deleted only once the record points at the new one.
 		if want := []string{"update", "delete old/avatar.png"}; !slices.Equal(calls, want) {
 			t.Errorf("calls = %v, want %v", calls, want)
 		}
@@ -852,7 +853,6 @@ func TestUserService_UploadAvatar_ReplacesStoredFile(t *testing.T) {
 	})
 
 	t.Run("user had no avatar", func(t *testing.T) {
-		// DeleteFileFunc is nil: deleting a file would panic.
 		repo := &fakeUserRepository{
 			GetByUUIDFunc: noAvatar,
 			UpdateFunc: func(_ context.Context, _ uuid.UUID, in domain.UpdateUserInput) (*domain.User, error) {
@@ -868,7 +868,6 @@ func TestUserService_UploadAvatar_ReplacesStoredFile(t *testing.T) {
 	})
 
 	t.Run("upload fails", func(t *testing.T) {
-		// The repository's Funcs are nil: touching the record would panic.
 		storage := &fakeStorage{
 			UploadFileFunc: func(context.Context, io.Reader, string) (string, error) {
 				return "", errors.New("disk full")
@@ -899,7 +898,6 @@ func TestUserService_UploadAvatar_ReplacesStoredFile(t *testing.T) {
 
 		wantErr(t, err, errDB)
 
-		// The orphaned upload is cleaned up; the old avatar is left alone.
 		if !slices.Equal(deletedFiles, []string{"new/avatar.png"}) {
 			t.Errorf("deleted files = %v, want [new/avatar.png]", deletedFiles)
 		}
@@ -927,7 +925,6 @@ func TestUserService_UploadAvatar_ReplacesStoredFile(t *testing.T) {
 }
 
 func TestUserService_UploadAvatar_RejectsUnauthorizedActorBeforeUploading(t *testing.T) {
-	// UploadFileFunc is nil: uploading would panic.
 	svc := newTestService(t, UserServiceParams{Repo: &fakeUserRepository{}})
 
 	_, err := svc.UploadAvatar(context.Background(), uuid.New(), domain.AvatarFile{Filename: "me.png"})
@@ -939,14 +936,13 @@ func TestUserService_UploadAvatar_ReauthorizesAfterUpload(t *testing.T) {
 	db := map[int64][]string{actorUserID: managerPermissions, targetUserID: {domain.UsersRead}}
 	var deletedFiles []string
 	storage := &fakeStorage{
-		// The target is promoted while the file uploads.
 		UploadFileFunc: func(context.Context, io.Reader, string) (string, error) {
 			db[targetUserID] = []string{domain.UsersRead, "roles:assign"}
 			return "new.png", nil
 		},
 		DeleteFileFunc: recordDeletes(&deletedFiles),
 	}
-	// UpdateFunc is nil: writing the avatar URL would panic.
+
 	svc := newTestService(t, UserServiceParams{Repo: &fakeUserRepository{}, Permissions: dbHolds(db), Storage: storage})
 
 	_, err := svc.UploadAvatar(asManager(), uuid.New(), domain.AvatarFile{Filename: "a.png"})
@@ -984,7 +980,6 @@ func TestUserService_DeleteAvatar_ClearsURLThenDeletesFile(t *testing.T) {
 			t.Fatalf("DeleteAvatar() error = %v", err)
 		}
 
-		// An empty string, not nil: nil would mean "leave the avatar unchanged".
 		if clearedTo == nil {
 			t.Fatal("avatar URL set to nil, want a pointer to an empty string")
 		}
@@ -1005,7 +1000,6 @@ func TestUserService_DeleteAvatar_ClearsURLThenDeletesFile(t *testing.T) {
 	})
 
 	t.Run("clearing the url fails", func(t *testing.T) {
-		// DeleteFileFunc is nil: the record still points at the file, so deleting it would panic.
 		repo := &fakeUserRepository{
 			GetByUUIDFunc: withAvatar("avatar.png"),
 			UpdateFunc: func(context.Context, uuid.UUID, domain.UpdateUserInput) (*domain.User, error) {
@@ -1018,7 +1012,6 @@ func TestUserService_DeleteAvatar_ClearsURLThenDeletesFile(t *testing.T) {
 		wantErr(t, err, errDB)
 	})
 
-	// UpdateFunc and DeleteFileFunc are nil in the two no-op cases: either call would panic.
 	t.Run("no avatar", func(t *testing.T) {
 		repo := &fakeUserRepository{GetByUUIDFunc: noAvatar}
 
@@ -1048,7 +1041,6 @@ func TestUserService_DeleteAvatar_ClearsURLThenDeletesFile(t *testing.T) {
 
 func TestUserService_DeleteAvatar_PropagatesLockError(t *testing.T) {
 	userID := uuid.New()
-	// GetByUUIDFunc, UpdateFunc and DeleteFileFunc are nil: any of them after the lock would panic.
 	repo := &fakeUserRepository{
 		LockByUUIDFunc: func(context.Context, uuid.UUID) (int64, error) { return 0, errDB },
 	}

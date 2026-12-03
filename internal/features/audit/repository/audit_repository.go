@@ -50,7 +50,6 @@ func (r *AuditRepository) List(ctx context.Context, filter domain.AuditLogListFi
 	queries := r.db.Queries(ctx)
 	search := database.EscapeLike(filter.Search)
 
-	// nil, not an empty array, is what the queries read as "any action".
 	var actions []string
 	if len(filter.Actions) > 0 {
 		actions = filter.Actions
@@ -126,9 +125,13 @@ func mapAuditLog(row sqlc.ListAuditLogsNewestRow) *domain.AuditLog {
 		TraceID:    row.TraceID,
 	}
 
-	// The actor's columns come from one LEFT JOIN: all set or all NULL.
 	if row.ActorUUID != nil && row.ActorEmail != nil {
-		entry.Actor = &domain.Actor{UUID: *row.ActorUUID, Email: *row.ActorEmail, FirstName: *row.ActorFirstName, LastName: *row.ActorLastName}
+		entry.Actor = &domain.Actor{
+			UUID:      *row.ActorUUID,
+			Email:     *row.ActorEmail,
+			FirstName: *row.ActorFirstName,
+			LastName:  *row.ActorLastName,
+		}
 	}
 
 	if row.EntityLabel != "" {

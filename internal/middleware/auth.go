@@ -11,8 +11,7 @@ import (
 	"github.com/jun-develop/junkit/security"
 )
 
-// Authenticator resolves a bearer token into an identity. Return a *response.AppError
-// for token problems; any other error is answered with 500.
+// Authenticator resolves a bearer token into an identity (*response.AppError for token errors, else 500).
 type Authenticator[T any] interface {
 	Authenticate(ctx context.Context, token string) (T, error)
 }
@@ -30,26 +29,21 @@ const InternalSecretHeader = "X-Internal-Secret"
 
 // Errors these middlewares answer with, exported for the API docs.
 var (
-	// ErrUnauthorizedToken answers a request without a bearer token.
 	ErrUnauthorizedToken = response.New(response.Unauthorized, "unauthorized_token")
-	// ErrForbiddenInternal answers an internal request without the right secret.
 	ErrForbiddenInternal = response.New(response.Forbidden, "forbidden_internal_access")
 )
 
-// AuthErrors are the errors the Authenticate middleware can answer with, for the API docs. The auth
-// feature provides it next to Authenticate, since its Authenticator decides most of them.
+// AuthErrors lists the errors Authenticate may return, provided by auth for API docs.
 type AuthErrors []*response.AppError
 
-// Authenticate is the bearer-token middleware the auth feature provides. Routers depend on this
-// type, not on the auth feature, to protect their routes.
+// Authenticate is the bearer-token middleware provided by auth so routers avoid importing it.
 //
 // Usage:
 //
 //	users := group.Group("/users", gin.HandlerFunc(r.authenticate))
 type Authenticate gin.HandlerFunc
 
-// BearerAuth authenticates "Authorization: Bearer <token>" and stores the identity via
-// kitmw.SetIdentity (request context).
+// BearerAuth verifies "Authorization: Bearer <token>" and stores the identity in the request context.
 //
 // Usage:
 //
@@ -79,8 +73,7 @@ func BearerAuth[T any](a Authenticator[T], responder response.Responder) gin.Han
 	}
 }
 
-// BearerToken extracts the token from an "Authorization: Bearer <token>" header; the scheme is
-// case-insensitive.
+// BearerToken extracts the token from a case-insensitive "Authorization: Bearer <token>" header.
 //
 // Usage:
 //

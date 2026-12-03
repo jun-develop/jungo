@@ -26,14 +26,12 @@ type Subject interface {
 	SubjectUUID() uuid.UUID
 }
 
-// PermissionCarrier is a Subject that may already hold its permission codes, read in the same query
-// as its session; ok false means Guard loads them through PermissionLoader.
+// PermissionCarrier is a Subject with preloaded permissions; if ok is false, Guard loads them.
 type PermissionCarrier interface {
 	Permissions() (codes []string, ok bool)
 }
 
-// Guard wraps route handlers with a permission policy. Every route under /api must be wrapped by
-// Can, Authenticated, Public or Internal (enforced by router.RegisterAll via Policy).
+// Guard protects routes with Can, Authenticated, Public, or Internal (verified at startup via Policy).
 //
 // Usage:
 //
@@ -42,10 +40,7 @@ type PermissionCarrier interface {
 type Guard struct {
 	loader    PermissionLoader
 	responder response.Responder
-
-	// policies holds the Policy of every handler Guard returned. Written only while routes register
-	// at startup; read by Policy afterwards.
-	policies map[uintptr]Policy
+	policies  map[uintptr]Policy
 }
 
 // PolicyKind is how Guard protects a route.
@@ -67,11 +62,14 @@ type Policy struct {
 
 // NewGuard creates a Guard.
 func NewGuard(loader PermissionLoader, responder response.Responder) *Guard {
-	return &Guard{loader: loader, responder: responder, policies: make(map[uintptr]Policy)}
+	return &Guard{
+		loader:    loader,
+		responder: responder,
+		policies:  make(map[uintptr]Policy),
+	}
 }
 
-// Can allows the request when the identity holds every permission in perms. It panics at route
-// registration on an empty or unknown permission, so a typo cannot lock or open a route silently.
+// Can requires all perms to access the route; panics at registration if empty or unknown.
 func (g *Guard) Can(h gin.HandlerFunc, perms ...string) gin.HandlerFunc {
 	if len(perms) == 0 {
 		panic("middleware: Guard.Can needs at least one permission")
@@ -102,8 +100,7 @@ func (g *Guard) Can(h gin.HandlerFunc, perms ...string) gin.HandlerFunc {
 	})
 }
 
-// Authenticated allows any authenticated identity; the service checks ownership via
-// actor.RequireSelfOrPermission.
+// Authenticated requires a logged-in identity; services handle ownership checks.
 func (g *Guard) Authenticated(h gin.HandlerFunc) gin.HandlerFunc {
 	return g.mark(Policy{Kind: PolicyAuthenticated}, func(c *gin.Context) {
 		if _, ok := g.loadActor(c); ok {
@@ -126,8 +123,7 @@ func (g *Guard) Internal(h gin.HandlerFunc) gin.HandlerFunc {
 	})
 }
 
-// loadActor loads the identity's permissions and stores the Actor in the request context. It answers
-// the request itself and returns false when that fails.
+// loadActor resolves permissions, stores Actor in ctx, or writes an error and returns false.
 func (g *Guard) loadActor(c *gin.Context) (*actor.Actor, bool) {
 	subject, ok := security.GetIdentity[Subject](c)
 	if !ok {
@@ -163,8 +159,7 @@ func (g *Guard) permissions(ctx context.Context, subject Subject) ([]string, err
 	return g.loader.Permissions(ctx, subject.SubjectID())
 }
 
-// Policy returns how h (gin.RouteInfo.HandlerFunc) is protected; ok is false when h was not
-// returned by Can, Authenticated, Public or Internal.
+// Policy returns the protection policy of a Guard-wrapped handler.
 func (g *Guard) Policy(h gin.HandlerFunc) (p Policy, ok bool) {
 	p, ok = g.policies[closureID(h)]
 	return p, ok
@@ -176,9 +171,7 @@ func (g *Guard) mark(p Policy, h gin.HandlerFunc) gin.HandlerFunc {
 	return h
 }
 
-// closureID identifies one closure: a func value points to its closure object, allocated per Guard
-// call (it captures h), so each route gets its own key. reflect's Pointer would return the code
-// pointer, shared by every closure of one func literal.
+// closureID returns the closure's unique address (unlike reflect.Value.Pointer, which is shared per func literal).
 func closureID(h gin.HandlerFunc) uintptr {
 	return *(*uintptr)(unsafe.Pointer(&h))
 }

@@ -23,9 +23,7 @@ func (s *AuthService) LogoutOthers(ctx context.Context, identity *domain.Identit
 	return nil
 }
 
-// RevokeSession ends one of the identity's user's own active sessions; ending the one the identity
-// belongs to is a logout. Another user's session, or one that does not exist or has ended, is
-// ErrSessionNotFound, so the answer does not reveal other users' sessions.
+// RevokeSession revokes one active session owned by the caller, or returns ErrSessionNotFound.
 func (s *AuthService) RevokeSession(ctx context.Context, identity *domain.Identity, familyUUID uuid.UUID) error {
 	if err := s.repo.RevokeUserSession(ctx, identity.UserID, familyUUID, domain.RevokedReasonLogout); err != nil {
 		return err
@@ -36,9 +34,7 @@ func (s *AuthService) RevokeSession(ctx context.Context, identity *domain.Identi
 	return nil
 }
 
-// ChangePassword sets a new password for the identity's user once their current one is verified,
-// then ends their other sessions and keeps this one. Wrong current passwords count as failed logins
-// from the client's IP, so a stolen access token cannot be used to guess the password.
+// ChangePassword verifies the current password, saves the new hash, and revokes all other sessions.
 //
 // Flow: check length -> reserve attempt -> verify current -> [save hash -> revoke other sessions -> audit] (tx) -> drop cached sessions
 func (s *AuthService) ChangePassword(ctx context.Context, identity *domain.Identity, input domain.ChangePasswordInput) error {

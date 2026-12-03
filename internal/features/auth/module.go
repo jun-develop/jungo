@@ -52,7 +52,6 @@ var Module = fx.Module("auth",
 			fx.As(new(domain.AuthService)),
 		),
 	),
-	// The bearer-token middleware every feature's router protects its routes with.
 	fx.Provide(newAuthenticate, newAuthErrors),
 	fx.Provide(v1handler.NewAuthHandler),
 	fx.Provide(

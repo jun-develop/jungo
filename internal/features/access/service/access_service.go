@@ -17,8 +17,7 @@ import (
 	"jungo/internal/features/access/domain"
 )
 
-// maxUsersToInvalidate caps per-user cache invalidation (one cache call per user); a role with more
-// users invalidates everyone's cached permissions at once.
+// maxUsersToInvalidate caps per-user cache invalidation; above this limit, invalidate all.
 const maxUsersToInvalidate = 100
 
 // roleCodePattern matches roles.code (chk_roles_code_format).
@@ -47,7 +46,13 @@ type AccessService struct {
 
 // NewAccessService creates an AccessService.
 func NewAccessService(p AccessServiceParams) *AccessService {
-	return &AccessService{repo: p.Repo, users: p.Users, cache: p.Cache, audit: p.Audit, permissions: p.Permissions}
+	return &AccessService{
+		repo:        p.Repo,
+		users:       p.Users,
+		cache:       p.Cache,
+		audit:       p.Audit,
+		permissions: p.Permissions,
+	}
 }
 
 // Permissions returns the permission codes granted to a user through their roles.
@@ -62,8 +67,7 @@ func (s *AccessService) IsPermission(code string) bool {
 	return slices.Contains(s.permissions, code)
 }
 
-// CheckPermissions returns an error when a permission a feature uses is missing from the
-// permissions table (the migration that inserts it has not run). It only reads.
+// CheckPermissions verifies that all permissions declared in code exist in the database.
 func (s *AccessService) CheckPermissions(ctx context.Context) error {
 	known, err := s.knownPermissions(ctx)
 	if err != nil {
@@ -94,9 +98,9 @@ func (s *AccessService) ListPermissionGroups(ctx context.Context) ([]domain.Perm
 	return domain.GroupPermissions(perms), nil
 }
 
-// CreateRole creates a non-system role with optional permissions; the actor must hold all of them.
+// CreateRole creates a non-system role with optional permissions (actor must hold all of them).
 //
-// Flow: validate -> check escalation + create + grant (tx) -> reload
+// Flow: validate -> check escalation + create + grant + audit (tx) -> reload
 func (s *AccessService) CreateRole(ctx context.Context, input domain.CreateRoleInput) (*domain.Role, error) {
 	if !roleCodePattern.MatchString(input.Code) {
 		return nil, domain.ErrInvalidRoleCode
@@ -143,13 +147,14 @@ func (s *AccessService) GetRole(ctx context.Context, uid uuid.UUID) (*domain.Rol
 	return s.getRole(ctx, uid, true)
 }
 
-// ListRoles returns a page of roles with their permissions and user counts; the route requires roles:read.
+// ListRoles returns a paginated list of roles with their permissions and user counts.
 func (s *AccessService) ListRoles(ctx context.Context, filter domain.RoleListFilter) ([]*domain.Role, int64, error) {
 	return s.repo.ListRolesPage(ctx, filter)
 }
 
-// RenameRole changes a non-system role's display name; its code never changes. The actor must hold
-// all its permissions, as for any other change to the role.
+// RenameRole updates a non-system role's display name (actor must hold all of its permissions).
+//
+// Flow: validate -> lock role + check escalation + rename + audit (tx) -> reload
 func (s *AccessService) RenameRole(ctx context.Context, uid uuid.UUID, name string) (*domain.Role, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -179,11 +184,9 @@ func (s *AccessService) RenameRole(ctx context.Context, uid uuid.UUID, name stri
 	return s.GetRole(ctx, uid)
 }
 
-// ReplaceRolePermissions replaces every permission of a non-system role. The actor must hold every
-// permission added or removed, so they can neither grant nor take away access they lack; the
-// permissions that stay are not checked.
+// ReplaceRolePermissions replaces a non-system role's permissions (actor must hold every added/removed permission).
 //
-// Flow: validate -> lock role + check escalation + replace (tx) -> invalidate its users -> reload
+// Flow: validate -> lock role + check escalation + replace + audit (tx) -> invalidate users -> reload
 func (s *AccessService) ReplaceRolePermissions(ctx context.Context, uid uuid.UUID, codes []string) (*domain.Role, error) {
 	codes, err := s.normalizePermissions(ctx, codes)
 	if err != nil {
@@ -222,9 +225,9 @@ func (s *AccessService) ReplaceRolePermissions(ctx context.Context, uid uuid.UUI
 	return s.GetRole(ctx, uid)
 }
 
-// DeleteRole deletes a non-system role; its users lose it. The actor must hold all its permissions.
+// DeleteRole deletes a non-system role (actor must hold all of its permissions).
 //
-// Flow: lock role + check escalation + list users + delete (tx) -> invalidate users
+// Flow: lock role + check escalation + list users + delete + audit (tx) -> invalidate users
 func (s *AccessService) DeleteRole(ctx context.Context, uid uuid.UUID) error {
 	var userIDs []int64
 	err := s.repo.WithTransaction(ctx, func(ctx context.Context) error {
@@ -266,12 +269,9 @@ func (s *AccessService) ListUserRoles(ctx context.Context, userUUID uuid.UUID) (
 	return s.repo.ListUserRoles(ctx, userID)
 }
 
-// SetUserRoles replaces the user's non-system roles with roleUUIDs and returns the user's roles;
-// system roles are kept and cannot be given. No one changes their own roles or those of a user
-// holding a permission they lack, and the actor must hold every permission of each role added or
-// removed, so assigning roles never grants more than the actor has.
+// SetUserRoles replaces a user's non-system roles (forbids self-edit, stronger targets, and privilege escalation).
 //
-// Flow: lock user + their roles -> diff -> check target and escalation -> replace (tx) -> invalidate user
+// Flow: lock user + roles -> diff -> check target and escalation -> replace + audit (tx) -> invalidate user -> reload
 func (s *AccessService) SetUserRoles(ctx context.Context, userUUID uuid.UUID, roleUUIDs []uuid.UUID) ([]*domain.Role, error) {
 	if a, ok := actor.From(ctx); ok && a.Is(userUUID) {
 		return nil, domain.ErrCannotChangeOwnRoles
@@ -314,13 +314,18 @@ func (s *AccessService) SetUserRoles(ctx context.Context, userUUID uuid.UUID, ro
 	return s.repo.ListUserRoles(ctx, userID)
 }
 
-// recordAudit writes a change of the row uid of entityType to the audit log, in the caller's transaction.
+// recordAudit writes an audit entry inside the caller's transaction.
 func (s *AccessService) recordAudit(ctx context.Context, action, entityType string, uid uuid.UUID, before, after map[string]any) error {
-	return s.audit.Record(ctx, auditlog.Entry{Action: action, EntityType: entityType, EntityID: uid.String(), Before: before, After: after})
+	return s.audit.Record(ctx, auditlog.Entry{
+		Action:     action,
+		EntityType: entityType,
+		EntityID:   uid.String(),
+		Before:     before,
+		After:      after,
+	})
 }
 
-// roleCodes returns the sorted codes of the non-system roles, [] for none; SetUserRoles never changes
-// system roles.
+// roleCodes returns sorted codes of non-system roles (empty slice if none).
 func roleCodes(roles []*domain.Role) []string {
 	codes := []string{}
 	for _, r := range roles {
@@ -334,8 +339,7 @@ func roleCodes(roles []*domain.Role) []string {
 	return codes
 }
 
-// lockUserRoleChange locks every role a change of the user's roles to roleUUIDs touches, then
-// returns the user's current roles and the wanted ones; a wanted system role is ErrSystemRole.
+// lockUserRoleChange locks current and target roles and rejects system roles.
 func (s *AccessService) lockUserRoleChange(ctx context.Context, userID int64, roleUUIDs []uuid.UUID) (current, wanted []*domain.Role, err error) {
 	if current, err = s.repo.ListUserRoles(ctx, userID); err != nil {
 		return nil, nil, err
@@ -363,9 +367,7 @@ func (s *AccessService) lockUserRoleChange(ctx context.Context, userID int64, ro
 	return current, wanted, nil
 }
 
-// checkAssign allows the actor to change the user's roles by changed: read from the database, they
-// must hold roles:assign and every permission of the user (actor.ErrCannotManageStrongerUser)
-// and of each changed role (ErrEscalation).
+// checkAssign ensures the actor can manage the target user and holds all permissions of changed roles.
 func (s *AccessService) checkAssign(ctx context.Context, userID int64, changed []*domain.Role) error {
 	held, err := actor.RequireManage(ctx, s.repo, userID, domain.RolesAssign)
 	if err != nil {
@@ -381,8 +383,7 @@ func (s *AccessService) checkAssign(ctx context.Context, userID int64, changed [
 	return nil
 }
 
-// lockMutableRole locks the role uid until the transaction in ctx ends, then returns it unless it
-// is a system role (those are never changed through the API).
+// lockMutableRole locks a role in the transaction and rejects system roles.
 func (s *AccessService) lockMutableRole(ctx context.Context, uid uuid.UUID) (*domain.Role, error) {
 	if err := s.repo.LockRoles(ctx, []uuid.UUID{uid}); err != nil {
 		return nil, err
@@ -400,9 +401,7 @@ func (s *AccessService) lockMutableRole(ctx context.Context, uid uuid.UUID) (*do
 	return role, nil
 }
 
-// checkGrant returns ErrEscalation when the actor lacks one of codes. The actor's permissions are
-// read from the database, not the request's cached copy: a permission removed moments ago, even
-// permission itself, no longer counts.
+// checkGrant reloads actor permissions from DB and returns ErrEscalation if any code is missing.
 func (s *AccessService) checkGrant(ctx context.Context, permission string, codes []string) error {
 	held, err := actor.Reload(ctx, s.repo, permission)
 	if err != nil {
@@ -416,7 +415,7 @@ func (s *AccessService) checkGrant(ctx context.Context, permission string, codes
 	return nil
 }
 
-// invalidateUsers drops the cached permissions of userIDs, or of everyone past maxUsersToInvalidate.
+// invalidateUsers invalidates cache for userIDs, or clears all if exceeding maxUsersToInvalidate.
 func (s *AccessService) invalidateUsers(ctx context.Context, userIDs []int64) {
 	if len(userIDs) > maxUsersToInvalidate {
 		s.cache.InvalidateAll(ctx)
@@ -440,8 +439,7 @@ func (s *AccessService) getRole(ctx context.Context, uid uuid.UUID, countUsers b
 	return roles[0], nil
 }
 
-// rolesByUUID returns the roles of uids (duplicates ignored), without user counts, or
-// ErrRoleNotFound if one is missing.
+// rolesByUUID loads unique roles by UUIDs (without user counts), returning ErrRoleNotFound if any is missing.
 func (s *AccessService) rolesByUUID(ctx context.Context, uids []uuid.UUID) ([]*domain.Role, error) {
 	uids = sortedUniqueUUIDs(uids)
 	if len(uids) == 0 {
@@ -511,8 +509,7 @@ func changedPermissions(before, after []string) []string {
 	return changed
 }
 
-// normalizePermissions checks codes exist in the permissions table and returns them sorted,
-// without duplicates; [] for none, so the audit log shows [] rather than null.
+// normalizePermissions validates codes against the database and returns them sorted and deduplicated.
 func (s *AccessService) normalizePermissions(ctx context.Context, codes []string) ([]string, error) {
 	if len(codes) == 0 {
 		return []string{}, nil

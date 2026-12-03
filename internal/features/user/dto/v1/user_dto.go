@@ -31,8 +31,7 @@ func ToCreateUserInput(req CreateUserRequest) domain.CreateUserInput {
 	}
 }
 
-// UpdateUserRequest is the request body for PATCH /users/:uuid; a field left out (or null) is kept, and
-// "phone_number": "" clears the phone.
+// UpdateUserRequest is the request body for PATCH /users/:uuid (nil keeps current value; "" clears phone_number).
 type UpdateUserRequest struct {
 	FirstName   *string `json:"first_name" binding:"omitempty,min=2,max=50"`
 	LastName    *string `json:"last_name" binding:"omitempty,min=2,max=50"`
@@ -58,8 +57,7 @@ func ToUpdateUserInput(req UpdateUserRequest) domain.UpdateUserInput {
 	}
 }
 
-// UpdateMeRequest is the request body for PATCH /auth/me: the fields and rules of UpdateUserRequest a
-// user may change on themself. A field left out (or null) is kept; "phone_number": "" clears the phone.
+// UpdateMeRequest is the request body for PATCH /auth/me (nil keeps current value; "" clears phone_number).
 type UpdateMeRequest struct {
 	FirstName   *string `json:"first_name" binding:"omitempty,min=2,max=50"`
 	LastName    *string `json:"last_name" binding:"omitempty,min=2,max=50"`
@@ -75,8 +73,7 @@ func ToUpdateMeInput(req UpdateMeRequest) domain.UpdateUserInput {
 	}
 }
 
-// ListUsersRequest binds query parameters for listing users. role_uuid may repeat: a user holding any
-// of the roles matches, and an unknown UUID matches no one.
+// ListUsersRequest binds GET /users query params (role_uuid matches users holding any listed role).
 type ListUsersRequest struct {
 	pagination.PageRequest
 	Search    string   `form:"search" binding:"omitempty" example:"John"`

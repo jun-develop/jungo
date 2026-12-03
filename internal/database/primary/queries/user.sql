@@ -10,8 +10,7 @@ SELECT * FROM users WHERE uuid = $1 AND deleted_at IS NULL;
 SELECT * FROM users WHERE email = $1 AND deleted_at IS NULL;
 
 -- name: ListUsersNewest :many
--- The list queries and CountUsers share one filter: search, status (NULL = any) and role_uuids
--- (NULL = any; otherwise users holding at least one of those roles).
+-- Lists active users (newest first) filtered by search, optional status, and optional role_uuids.
 SELECT * FROM users
 WHERE deleted_at IS NULL
   AND (sqlc.arg(search)::text = '' OR email ILIKE '%' || sqlc.arg(search) || '%' OR first_name ILIKE '%' || sqlc.arg(search) || '%' OR last_name ILIKE '%' || sqlc.arg(search) || '%')
@@ -34,9 +33,7 @@ ORDER BY created_at, id
 LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 
 -- name: ListUsersSorted :many
--- Sorted by email, first_name, last_name or status (sort_by; status 1 = active sorts before 2 =
--- inactive, as their names do), ties broken by id. Sorting by created_at uses
--- ListUsersNewest/Oldest instead, which idx_users_active_created_at serves.
+-- Lists active users sorted by email, first_name, last_name, or status (use Newest/Oldest for created_at).
 SELECT * FROM users
 WHERE deleted_at IS NULL
   AND (sqlc.arg(search)::text = '' OR email ILIKE '%' || sqlc.arg(search) || '%' OR first_name ILIKE '%' || sqlc.arg(search) || '%' OR last_name ILIKE '%' || sqlc.arg(search) || '%')
@@ -65,7 +62,7 @@ WHERE deleted_at IS NULL
       WHERE ur.user_id = users.id AND r.uuid = ANY(sqlc.narg(role_uuids)::uuid[])));
 
 -- name: ListRolesOfUsers :many
--- The roles of each user in user_uuids, by name, for the users of one page in one query.
+-- Batch-loads roles (sorted by name) for a list of user UUIDs.
 SELECT u.uuid AS user_uuid, r.uuid, r.code, r.name, r.is_system
 FROM user_roles ur
 JOIN users u ON u.id = ur.user_id

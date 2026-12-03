@@ -66,17 +66,12 @@ type AuthService struct {
 	mailLog    bool
 	senderName string
 	now        func() time.Time
-
-	// resetURL is AUTH_PASSWORD_RESET_URL parsed; resetErr is why password reset is off, or nil.
-	resetURL *url.URL
-	resetErr error
-
-	// background tracks password reset emails still sending, so shutdown waits for them.
+	resetURL   *url.URL
+	resetErr   error
 	background sync.WaitGroup
 }
 
-// NewAuthService creates an AuthService. It checks the password reset setup once, logging what to
-// configure when it is off, and makes shutdown wait for emails still sending.
+// NewAuthService creates an AuthService, validates password reset setup, and drains background emails on stop.
 func NewAuthService(p AuthServiceParams) *AuthService {
 	s := &AuthService{
 		cfg:        p.Config.Auth,
@@ -126,7 +121,6 @@ func (s *AuthService) Login(ctx context.Context, input domain.LoginInput) (*doma
 		return nil, err
 	}
 
-	// Unknown emails still run bcrypt so timing does not reveal registered emails.
 	creds, err := s.users.GetCredentialsByEmail(ctx, email)
 	if err != nil && !errors.Is(err, domain.ErrUserNotFound) {
 		return nil, err
@@ -154,7 +148,6 @@ func (s *AuthService) Login(ctx context.Context, input domain.LoginInput) (*doma
 		return nil, domain.ErrInvalidCredentials
 	}
 
-	// Status is checked after the password so it is not disclosed to guessers.
 	if !creds.Active {
 		return nil, domain.ErrUserInactive
 	}
@@ -246,8 +239,7 @@ func (s *AuthService) LogoutAll(ctx context.Context, identity *domain.Identity) 
 	return nil
 }
 
-// AuthenticateAccess resolves a sealed access token to the caller's identity; refresh tokens
-// are rejected.
+// AuthenticateAccess resolves a sealed access token to the caller's identity (rejects refresh tokens).
 //
 // Flow: open token -> session (cache, then DB) -> match access hash -> check expiry/revocation
 func (s *AuthService) AuthenticateAccess(ctx context.Context, token string) (*domain.Identity, error) {
@@ -269,10 +261,8 @@ func (s *AuthService) AuthenticateAccess(ctx context.Context, token string) (*do
 	case hash == session.Refresh.Hash:
 		return nil, domain.ErrInvalidTokenType
 	case !session.UserActive:
-		// Checked before revocation: disabling a user also revokes their sessions.
 		return nil, domain.ErrUserInactive
 	case hash != session.Access.Hash:
-		// Superseded by a refresh or re-login.
 		return nil, domain.ErrTokenRevoked
 	}
 
@@ -394,8 +384,7 @@ func (s *AuthService) getSession(ctx context.Context, hash string) (*domain.Sess
 	})
 }
 
-// newTokenPair generates a sealed token pair and the hashed values to persist; the caller sets the
-// params' UserID and FamilyUUID when it needs them.
+// newTokenPair generates a sealed access/refresh pair and its hashed DB params.
 func (s *AuthService) newTokenPair(meta domain.Metadata) (*domain.TokenPair, domain.NewSessionParams, error) {
 	now := s.now()
 	accessRaw, refreshRaw := security.GenerateToken(), security.GenerateToken()

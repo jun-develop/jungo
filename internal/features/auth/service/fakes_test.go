@@ -45,8 +45,7 @@ var browser = domain.Metadata{IPAddress: "203.0.113.10", UserAgent: "Firefox"}
 // errDB stands in for a database failure.
 var errDB = errors.New("database unavailable")
 
-// fakeAuthRepository is a test double for domain.AuthRepository. Calling a method whose Func is
-// nil panics, so a test sets exactly the calls it expects. WithTransaction runs fn directly.
+// fakeAuthRepository is a Func-field fake for domain.AuthRepository (nil Func panics; WithTransaction runs fn directly).
 type fakeAuthRepository struct {
 	CreateLoginSessionFunc        func(context.Context, domain.NewSessionParams) (*domain.LoginSessionResult, error)
 	RefreshSessionFunc            func(context.Context, string, domain.NewSessionParams) (*domain.RefreshResult, error)
@@ -149,8 +148,7 @@ func (f *fakeAuthRepository) ConsumePasswordResetToken(
 	return f.ConsumePasswordResetTokenFunc(ctx, hash)
 }
 
-// fakeUserProvider is a test double for domain.UserProvider. Calling a method whose Func is nil
-// panics.
+// fakeUserProvider is a Func-field fake for domain.UserProvider (nil Func panics).
 type fakeUserProvider struct {
 	GetCredentialsByEmailFunc func(ctx context.Context, email string) (*domain.Credentials, error)
 	SetPasswordHashFunc       func(ctx context.Context, userID int64, passwordHash string) error
@@ -215,9 +213,7 @@ func testConfig() *config.Config {
 	}
 }
 
-// newTestService builds an AuthService from p. Dependencies p leaves nil get test defaults:
-// testConfig(), a no-op logger, an audit log that records nothing, a real token sealer, a bcrypt hasher at the minimum cost, and a
-// memory-backed session cache and login guard. The service clock reads testNow.
+// newTestService builds an AuthService from p with test defaults (real sealer/hasher, memory cache/guard, fixed clock).
 func newTestService(t *testing.T, p AuthServiceParams) *AuthService {
 	t.Helper()
 
@@ -279,8 +275,7 @@ func sealedToken(t *testing.T, svc *AuthService) (token, hash string) {
 	return token, security.HashToken(raw)
 }
 
-// liveSession returns the session of an active user whose access and refresh tokens are valid at
-// testNow and stored under accessHash and refreshHash.
+// liveSession returns an active session valid at testNow with the given token hashes.
 func liveSession(accessHash, refreshHash string) *domain.Session {
 	return &domain.Session{
 		UserID:     1,
